@@ -1,0 +1,24 @@
+# 静态文档站（Docusaurus 风格）
+
+VitePress 风格文档索引，列出 /docs/** 栏目
+
+- [/docs/getting-started](/docs/getting-started)
+- [/docs/installation](/docs/installation)
+- [/docs/configuration](/docs/configuration)
+- [/docs/deployment](/docs/deployment)
+- [/docs/webhooks](/docs/webhooks)
+- [/docs/api/authentication](/docs/api/authentication)
+- [/docs/api/rate-limits](/docs/api/rate-limits)
+- [/docs/api/errors](/docs/api/errors)
+- [/docs/guides/crawling](/docs/guides/crawling)
+- [/docs/guides/planning](/docs/guides/planning)
+- [/docs/guides/knowledge](/docs/guides/knowledge)
+- [/docs/troubleshooting](/docs/troubleshooting)
+- [/docs/changelog](/docs/changelog)
+- [/docs/faq](/docs/faq)
+- [/docs/examples/basic-crawl](/docs/examples/basic-crawl)
+- [/docs/examples/incremental](/docs/examples/incremental)
+- [/docs/examples/attachments](/docs/examples/attachments)
+- [/docs/reference/cli](/docs/reference/cli)
+- [/docs/reference/env](/docs/reference/env)
+- [/docs/reference/schema](/docs/reference/schema)

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://mirror-docs.local/docs/getting-started</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/installation</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/configuration</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/deployment</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/webhooks</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/api/authentication</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/api/rate-limits</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/api/errors</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/guides/crawling</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/guides/planning</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/guides/knowledge</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/troubleshooting</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/changelog</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/faq</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/examples/basic-crawl</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/examples/incremental</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/examples/attachments</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/reference/cli</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/reference/env</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-docs.local/docs/reference/schema</loc><lastmod>2026-12-15</lastmod></url>
+</urlset>

@@ -20,10 +20,11 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/control-api ./cmd/
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/migrate ./cmd/migrate
 
 # ── 运行阶段 ──
+# 注意：不设 ENTRYPOINT——compose migrate 服务以 command: ["/app/migrate","up"]
+# 直接执行二进制；control-api 服务以 command: ["/app/control-api","serve"] 启动。
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/control-api /app/control-api
 COPY --from=build /out/migrate /app/migrate
 USER nonroot:nonroot
 EXPOSE 8080 9090
-ENTRYPOINT ["/app/control-api"]
-CMD ["serve"]
+CMD ["/app/control-api", "serve"]

@@ -684,13 +684,7 @@ export interface components {
             unknowns: {
                 question: string;
                 suggested_probe?: string | null;
-            }[];
-            $defs: {
-                urlPattern: {
-                    pattern: string;
-                    reason: string;
-                };
-            };
+            }[];;
         };
     };
     responses: {

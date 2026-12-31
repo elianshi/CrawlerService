@@ -31,6 +31,40 @@ execFileSync(
   { stdio: 'inherit', cwd: webRoot },
 )
 
+// openapi-typescript 会把被 $ref 的 schema 文件自身的 `$defs` 渲染成对象属性（如 crawl-plan.schema 的 $defs）。
+// 这是 schema 元数据而非数据字段，剥掉以免污染视图类型。
+{
+  let text = readFileSync(openapiOut, 'utf8')
+  let index = text.indexOf('$defs: {')
+  while (index !== -1) {
+    let depth = 0
+    let end = -1
+    for (let i = index + '$defs: '.length; i < text.length; i += 1) {
+      const ch = text[i]
+      if (ch === '{') depth += 1
+      else if (ch === '}') {
+        depth -= 1
+        if (depth === 0) {
+          end = i + 1
+          break
+        }
+      }
+    }
+    if (end === -1) break
+    // 连同前置的换行/缩进与后继逗号、以及紧邻的多余分号一起删
+    let start = index
+    while (start > 0 && (text[start - 1] === ' ' || text[start - 1] === '\t')) start -= 1
+    if (text[start - 1] === '\n') start -= 1
+    let after = end
+    while (after < text.length && (text[after] === ' ' || text[after] === '\t')) after += 1
+    if (text[after] === ',') after += 1
+    while (after + 1 < text.length && text[after + 1] === ';') after += 1
+    text = text.slice(0, start) + text.slice(after)
+    index = text.indexOf('$defs: {')
+  }
+  writeFileSync(openapiOut, text)
+}
+
 // ---------- 内联 JSON Schema（子集）→ TS ----------
 
 const DEF_RE = /#\/\$defs\/([A-Za-z0-9_]+)/g

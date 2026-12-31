@@ -83,7 +83,6 @@ def _template_prefix_covers(path: str, templates: list[dict]) -> bool:
     把模板按 / 切段，占位符段匹配任意非空段，其余段要求相等；
     模板段数 ≤ 路径段数时按前缀匹配（文档站常见：模板只到一级栏目）。
     """
-    tpl_segs = [s for s in templates and path.split("/") if s]
     path_segs = [s for s in path.split("/") if s]
     for t in templates:
         tpl = t.get("template", "")

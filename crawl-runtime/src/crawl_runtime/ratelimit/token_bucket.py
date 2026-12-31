@@ -89,7 +89,7 @@ class RateLimiter:
 
     def __init__(
         self,
-        redis_client: aioredis.Redis,
+        redis_client: aioredis.Redis[bytes],
         *,
         backoff_max_s: int = 300,
         wait_timeout_ms: int = 30_000,
@@ -126,7 +126,7 @@ class RateLimiter:
         while True:
             # 1) 令牌桶
             try:
-                allowed, wait_ms, _ = await self._redis.eval(  # type: ignore[misc]
+                allowed, wait_ms, _ = await self._eval(
                     _BUCKET_LUA, 3, bucket_key, str(pol.max_rps), str(pol.capacity), str(now_ms), "1"
                 )
             except aioredis.RedisError as exc:
@@ -134,7 +134,7 @@ class RateLimiter:
             if allowed:
                 # 2) 并发槽
                 try:
-                    got, slot_member, _ = await self._redis.eval(  # type: ignore[misc]
+                    got, _slot_member, _ttl = await self._eval(
                         _CONC_LUA,
                         4,
                         slot_key,
@@ -150,35 +150,42 @@ class RateLimiter:
                 # 槽满：等一小会儿再试（租约 TTL 内自动释放）
                 await _sleep(0.05)
             else:
-                wait_ms_i = int(wait_ms)
+                wait_ms_i = int(str(wait_ms))
                 if waited + wait_ms_i > self._wait_timeout_ms and time.monotonic() > deadline:
                     raise RateLimitWaitTimeout(f"host {host} bucket exhausted")
                 await _sleep(wait_ms_i / 1000)
                 waited += wait_ms_i
                 now_ms = int(time.time() * 1000)
 
+    async def _eval(self, script: str, numkeys: int, *args: object) -> list[object]:
+        """redis-py eval 包装（types-redis 存根不全，统一 Any 出口）。"""
+        result: object = await self._redis.eval(script, numkeys, *args)
+        if isinstance(result, list):
+            return result
+        return [result]
+
     async def release(self, host: str, member: str) -> None:
         try:
-            await self._redis.eval(
+            await self._eval(
                 _RELEASE_LUA, 2, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member
-            )  # type: ignore[misc]
+            )
         except aioredis.RedisError:
             pass  # fail-closed 语义下 release 失败可容忍（租约 TTL 兜底）
 
     async def note_retry_after(self, host: str, seconds: float) -> None:
         """429/503 + Retry-After：写退避（上限 backoff_max_s）。"""
         capped = min(max(seconds, 0.0), float(self._backoff_max_s))
-        await self._redis.set(f"cs.rl:backoff:{host}", str(capped), ex=max(1, int(capped)))  # type: ignore[misc]
+        await self._redis.set(f"cs.rl:backoff:{host}", str(capped), ex=max(1, int(capped)))
 
     async def _get_backoff(self, host: str) -> int | None:
         try:
-            val = await self._redis.get(f"cs.rl:backoff:{host}")  # type: ignore[misc]
+            val: object = await self._redis.get(f"cs.rl:backoff:{host}")
         except aioredis.RedisError as exc:
             raise RateLimitUnavailable(str(exc)) from exc
         if val is None:
             return None
         try:
-            return int(float(val) * 1000)
+            return int(float(str(val)) * 1000)
         except (TypeError, ValueError):
             return None
 

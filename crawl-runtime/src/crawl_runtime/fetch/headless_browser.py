@@ -69,7 +69,7 @@ class HeadlessBrowserProvider(FetchProvider):
             from playwright.async_api import async_playwright
 
             pw = await async_playwright().start()
-            self._browser = await pw.chromium.launch(  # type: ignore[union-attr]
+            self._browser = await pw.chromium.launch(
                 headless=True,
                 args=[
                     "--no-sandbox",

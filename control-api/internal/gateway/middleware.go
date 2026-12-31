@@ -289,6 +289,15 @@ type IdempotencyStore interface {
 // IdempotentRecord 是首次响应的存档（复用 store 包类型，字段一致）。
 type IdempotentRecord = store.IdempotentRecord
 
+// CtxIdempotencyKey 是幂等键上下文键（用例层落库用，T-P1-12）。
+const CtxIdempotencyKey contextKey = "idempotency_key"
+
+// IdempotencyKeyFrom 从上下文取幂等键（无则空串）。
+func IdempotencyKeyFrom(ctx context.Context) string {
+	v, _ := ctx.Value(CtxIdempotencyKey).(string)
+	return v
+}
+
 // IdempotencyMiddleware：POST 带 Idempotency-Key 时，同租户同 key 24h 内重放首次响应。
 // 响应头 Idempotent-Replay: true。scope 由调用方注入（如 "analyses"）。
 // 实现：缓冲完整响应（状态 + body），首次透传并存档；命中时重放存档。
@@ -301,6 +310,8 @@ func IdempotencyMiddleware(store IdempotencyStore, scope string) func(http.Handl
 				return
 			}
 			tenantID := TenantID(r.Context())
+			// 幂等键进上下文（用例层落库 analyses.idempotency_key）
+			r = r.WithContext(context.WithValue(r.Context(), CtxIdempotencyKey, key))
 			if rec, ok := store.Get(r.Context(), tenantID, scope, key); ok {
 				h := w.Header()
 				h.Set("Idempotent-Replay", "true")

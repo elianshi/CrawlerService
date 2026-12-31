@@ -55,6 +55,10 @@ type Env struct {
 	LLMMaxRetries     int
 	AnalysisLLMBudget float64
 
+	// crawl-runtime 内部 API（T-P1-12 Guard 预检；X-Service-Token 鉴权）
+	CrawlRuntimeBaseURL string
+	CrawlRuntimeToken   string
+
 	// OTel（可选；未设 endpoint 时导出器 noop）
 	OTelExporterOTLPEndpoint string
 
@@ -91,6 +95,8 @@ func Load() (*Env, error) {
 		LLMTimeoutSeconds:        getenvInt("LLM_TIMEOUT_SECONDS", 60),
 		LLMMaxRetries:            getenvInt("LLM_MAX_RETRIES", 2),
 		AnalysisLLMBudget:        getenvFloat("ANALYSIS_LLM_BUDGET_USD", 0.10),
+		CrawlRuntimeBaseURL:      getenv("CRAWL_RUNTIME_BASE_URL", "http://crawl-runtime:8081"),
+		CrawlRuntimeToken:        os.Getenv("CRAWL_RUNTIME_SERVICE_TOKEN"),
 		OTelExporterOTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		RateLimitPerMin:          getenvInt("RATE_LIMIT_PER_MIN", 600),
 	}
@@ -100,7 +106,7 @@ func Load() (*Env, error) {
 	return e, nil
 }
 
-// ValidateForServe 校验 serve 子命令所需配置（PG/Redis/MinIO/引导 Key）。
+// ValidateForServe 校验 serve 子命令所需配置（PG/Redis/MinIO/引导 Key/runtime）。
 func (e *Env) ValidateForServe() error {
 	var missing []string
 	if e.ControlDatabaseURL == "" {
@@ -117,6 +123,9 @@ func (e *Env) ValidateForServe() error {
 	}
 	if e.BootstrapAPIKey == "" {
 		missing = append(missing, "BOOTSTRAP_API_KEY")
+	}
+	if e.CrawlRuntimeBaseURL == "" {
+		missing = append(missing, "CRAWL_RUNTIME_BASE_URL")
 	}
 	if len(missing) > 0 {
 		return fmt.Errorf("配置缺失: %s", strings.Join(missing, ", "))

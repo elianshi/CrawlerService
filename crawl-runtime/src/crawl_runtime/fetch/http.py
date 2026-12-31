@@ -24,7 +24,6 @@ from crawl_runtime.fetch.base import (
     Outcome,
     ProviderCapabilities,
     RedirectHop,
-    RobotsDecision,
 )
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.guard import UrlGuard

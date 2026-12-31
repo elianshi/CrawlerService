@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,9 +26,19 @@ type runtimeRoute struct {
 	headers map[string]string
 }
 
+// fakeRuntime 按路由回响应并记录请求 URL 顺序。阶段 1 并发抓取样本时
+// handler 在 http server 的 goroutine 里跑，记录字段须加锁。
 type fakeRuntime struct {
+	mu      sync.Mutex
 	routes  map[string]runtimeRoute
 	fetches []string // 请求 URL 顺序
+}
+
+// fetchURLs 返回请求 URL 顺序副本。
+func (f *fakeRuntime) fetchURLs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.fetches)
 }
 
 func (f *fakeRuntime) handler() http.Handler {
@@ -34,7 +46,9 @@ func (f *fakeRuntime) handler() http.Handler {
 		var req map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		u, _ := req["url"].(string)
+		f.mu.Lock()
 		f.fetches = append(f.fetches, u)
+		f.mu.Unlock()
 		key := u
 		if r.URL.Path == "/internal/v1/render-sample" {
 			key = u + "|render"
@@ -140,7 +154,7 @@ func TestOrchestrator_Process_Ready(t *testing.T) {
 
 	// 断言：ready
 	var ready bool
-	for _, r := range fp.execs {
+	for _, r := range fp.execRecords() {
 		if strings.Contains(r.sql, "status = 'ready'") {
 			ready = true
 		}
@@ -148,12 +162,12 @@ func TestOrchestrator_Process_Ready(t *testing.T) {
 	assert.True(t, ready, "应标记 ready")
 	// 事件：started + recon + sampling + ready
 	var types []string
-	for _, e := range events.items {
+	for _, e := range events.recorded() {
 		types = append(types, e.eventType)
 	}
 	assert.Equal(t, []string{EventAnalysisStarted, EventReconCompleted, EventSamplingCompleted, EventAnalysisReady}, types)
 	// 样本写入
-	assert.Contains(t, rt.fetches, "http://mirror.local/docs/a")
+	assert.Contains(t, rt.fetchURLs(), "http://mirror.local/docs/a")
 }
 
 func TestOrchestrator_Process_BudgetExhausted(t *testing.T) {
@@ -171,7 +185,7 @@ func TestOrchestrator_Process_BudgetExhausted(t *testing.T) {
 	require.NoError(t, o.process(context.Background(), "an_x"))
 
 	var failed bool
-	for _, r := range fp.execs {
+	for _, r := range fp.execRecords() {
 		if strings.Contains(r.sql, "status = 'failed'") {
 			failed = true
 		}
@@ -179,7 +193,7 @@ func TestOrchestrator_Process_BudgetExhausted(t *testing.T) {
 	assert.True(t, failed)
 	// 事件含 analysis.failed（partial）
 	var foundFail bool
-	for _, e := range events.items {
+	for _, e := range events.recorded() {
 		if e.eventType == EventAnalysisFailed {
 			foundFail = true
 			assert.Contains(t, string(e.data), "budget")
@@ -198,14 +212,14 @@ func TestOrchestrator_Process_SiteUnreachable(t *testing.T) {
 	require.NoError(t, o.process(context.Background(), "an_x"))
 
 	var failed bool
-	for _, r := range fp.execs {
+	for _, r := range fp.execRecords() {
 		if strings.Contains(r.sql, "status = 'failed'") {
 			failed = true
 		}
 	}
 	assert.True(t, failed)
 	var foundFail bool
-	for _, e := range events.items {
+	for _, e := range events.recorded() {
 		if e.eventType == EventAnalysisFailed {
 			foundFail = true
 		}
@@ -228,7 +242,7 @@ func TestOrchestrator_Process_ResumeNoDuplicateSamples(t *testing.T) {
 	fp.rows = &oneColRows{col: []any{"http://mirror.local/docs/a"}}
 
 	require.NoError(t, o.process(context.Background(), "an_x"))
-	for _, u := range rt.fetches {
+	for _, u := range rt.fetchURLs() {
 		assert.NotEqual(t, "http://mirror.local/docs/a", u, "已有样本不重复抓取")
 	}
 }
@@ -257,11 +271,11 @@ func TestOrchestrator_Process_JSShellRenderSample(t *testing.T) {
 	}}
 	fp.rows = &emptyRows{}
 	require.NoError(t, o.process(context.Background(), "an_x"))
-	t.Logf("fetches=%v", rt.fetches)
+	t.Logf("fetches=%v", rt.fetchURLs())
 	h := ParseHomeSignals(shell)
 	t.Logf("home signals: ratio=%.4f scripts=%d noscript=%t rendering=%s requires_js=%t",
 		h.TextRatio, h.ScriptCount, h.HasNoscript, h.Rendering, h.RequiresJS)
-	for _, e := range events.items {
+	for _, e := range events.recorded() {
 		t.Logf("event %s: %s", e.eventType, string(e.data))
 	}
 
@@ -269,7 +283,7 @@ func TestOrchestrator_Process_JSShellRenderSample(t *testing.T) {
 	// 422 降级时 renderCount 为 0，但请求已发出）
 	var sawRender bool
 	renderCount := map[string]int{}
-	for _, u := range rt.fetches {
+	for _, u := range rt.fetchURLs() {
 		renderCount[u]++
 		if renderCount[u] > 1 {
 			sawRender = true
@@ -279,7 +293,7 @@ func TestOrchestrator_Process_JSShellRenderSample(t *testing.T) {
 	// 整轮仍 ready，sampling_completed 带 js_shell_detected
 	var ready bool
 	var jsShell *bool
-	for _, e := range events.items {
+	for _, e := range events.recorded() {
 		if e.eventType == EventAnalysisReady {
 			ready = true
 		}
@@ -315,7 +329,7 @@ func TestOrchestrator_Process_RateLimitedHomeIsUnreachable(t *testing.T) {
 	require.NoError(t, o.process(context.Background(), "an_x"))
 
 	var stopReason string
-	for _, r := range fp.execs {
+	for _, r := range fp.execRecords() {
 		if strings.Contains(r.sql, "status = 'failed'") {
 			for i, a := range r.args {
 				if s, ok := a.(string); ok && s == CodeSiteUnreachable {
@@ -438,9 +452,18 @@ func (r *oneColRows) Scan(dest ...any) error {
 	return nil
 }
 
-// recordingEvents 记录 Append。
+// recordingEvents 记录 Append。并发抓取样本时 Append 可能来自不同
+// goroutine，mu 保护 items。
 type recordingEvents struct {
+	mu    sync.Mutex
 	items []recordedEvent
+}
+
+// recorded 返回事件副本。
+func (r *recordingEvents) recorded() []recordedEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.items)
 }
 
 type recordedEvent struct {
@@ -452,6 +475,8 @@ type recordedEvent struct {
 }
 
 func (r *recordingEvents) Append(_ context.Context, tenantID, subjectID string, seq int64, eventType string, data json.RawMessage) error {
+	r.mu.Lock()
 	r.items = append(r.items, recordedEvent{tenantID, subjectID, seq, eventType, data})
+	r.mu.Unlock()
 	return nil
 }

@@ -3,6 +3,8 @@ package analysis
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,7 +19,10 @@ import (
 
 // ── fake pool ────────────────────────────────────────────────────────
 
+// fakePool 记录被调用的 SQL。编排器阶段 1 以并发 2 抓取样本，
+// 测试 goroutine 与生产 goroutine 同时读写记录字段，因此 mu 保护全部可变字段。
 type fakePool struct {
+	mu        sync.Mutex
 	execErr   error
 	lastExec  []any
 	row       pgx.Row
@@ -34,17 +39,28 @@ type execRec struct {
 }
 
 func (f *fakePool) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	f.mu.Lock()
 	f.lastExec = args
 	f.execs = append(f.execs, execRec{sql: sql, args: args})
+	f.mu.Unlock()
 	if f.execErr != nil {
 		return pgconn.CommandTag{}, f.execErr
 	}
 	return pgconn.NewCommandTag("INSERT 0 1"), nil
 }
 
+// execRecords 返回 exec 记录副本。
+func (f *fakePool) execRecords() []execRec {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.execs)
+}
+
 func (f *fakePool) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
+	f.mu.Lock()
 	f.lastSQL = sql
 	f.lastQuery = args
+	f.mu.Unlock()
 	if rs, ok := f.row.(*rowSeq); ok {
 		return rs.next()
 	}
@@ -55,8 +71,10 @@ func (f *fakePool) QueryRow(_ context.Context, sql string, args ...any) pgx.Row 
 }
 
 func (f *fakePool) Query(_ context.Context, sql string, args ...any) (pgx.Rows, error) {
+	f.mu.Lock()
 	f.lastSQL = sql
 	f.lastQuery = args
+	f.mu.Unlock()
 	if f.queryErr != nil {
 		return nil, f.queryErr
 	}

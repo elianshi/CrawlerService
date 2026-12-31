@@ -38,12 +38,11 @@ class PinnedNetworkBackend(AnyIOBackend):
         local_address: str | None = None,
         socket_options: Iterable[SOCKET_OPTION] | None = None,
     ) -> httpcore.AsyncNetworkStream:
-        self.connect_calls.append((host, port))
         pinned = self._pins.get(host.lower())
-        if pinned is not None:
-            host = pinned
+        actual_host = pinned if pinned is not None else host
+        self.connect_calls.append((actual_host, port))
         stream: httpcore.AsyncNetworkStream = await self._fallback.connect_tcp(
-            host, port, timeout=timeout, local_address=local_address, socket_options=socket_options
+            actual_host, port, timeout=timeout, local_address=local_address, socket_options=socket_options
         )
         return stream
 

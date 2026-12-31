@@ -1,10 +1,11 @@
-"""测试辅助：mock resolver、镜像站 HTTP server、样本 HTML。"""
+"""测试辅助：mock resolver、FakeRedis、镜像站 HTTP server、样本 HTML。"""
 
 from __future__ import annotations
 
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv6Address
+from typing import Any
 
 from crawl_runtime.guard.resolver import GuardResolver, Resolution
 
@@ -34,6 +35,82 @@ class MockResolverBuilder:
 
     def build(self, **kwargs: object) -> GuardResolver:
         return GuardResolver(resolver_fn=self._fn, **kwargs)  # type: ignore[arg-type]
+
+
+class FakeRedis:
+    """最小 Redis 替身：eval（令牌桶/并发槽 Lua 语义）+ get/set（退避）。"""
+
+    def __init__(self) -> None:
+        self._hashes: dict[str, dict[str, str]] = {}
+        self._zsets: dict[str, dict[str, float]] = {}
+        self._strings: dict[str, str] = {}
+
+    async def eval(self, script: str, numkeys: int, *args: Any) -> list[Any]:
+        keys = [str(a) for a in args[:numkeys]]
+        argv = [str(a) for a in args[numkeys:]]
+        if "HMGET" in script:
+            return self._bucket_eval(keys[0], argv)
+        if "ZREMRANGEBYSCORE" in script and "ZADD" in script:
+            return self._conc_eval(keys[0], argv)
+        if "ZREM" in script:
+            return self._release_eval(keys[0], argv)
+        return [1, 0, 0]
+
+    def _bucket_eval(self, key: str, argv: list[str]) -> list[Any]:
+        rate = float(argv[0])
+        capacity = float(argv[1])
+        now = float(argv[2])
+        bucket = self._hashes.setdefault(key, {"tokens": str(capacity), "ts": str(now)})
+        tokens = float(bucket["tokens"])
+        ts = float(bucket["ts"])
+        elapsed = max(0.0, (now - ts) / 1000.0)
+        tokens = min(capacity, tokens + elapsed * rate)
+        wait_ms = 0
+        if tokens >= 1:
+            tokens -= 1
+        else:
+            wait_ms = int(((1 - tokens) / rate) * 1000)
+        bucket["tokens"] = str(tokens)
+        bucket["ts"] = str(now)
+        return [1 if tokens >= 0 else 0, wait_ms, int(tokens)]
+
+    def _conc_eval(self, key: str, argv: list[str]) -> list[Any]:
+        # 约定：argv = [now_ms, ttl_ms, limit, member]（numkeys=2 时 key 已剥离）
+        now = float(argv[0])
+        ttl_ms = float(argv[1])
+        limit = int(argv[2])
+        member = argv[3]
+        zset = self._zsets.setdefault(key, {})
+        for m, exp in list(zset.items()):
+            if exp <= now:
+                del zset[m]
+        if len(zset) >= limit:
+            return [0, "", 0]
+        zset[member] = now + ttl_ms
+        return [1, member, int(ttl_ms)]
+
+    def _release_eval(self, key: str, argv: list[str]) -> list[Any]:
+        now = float(argv[0])
+        member = argv[1]
+        zset = self._zsets.setdefault(key, {})
+        for m, exp in list(zset.items()):
+            if exp <= now:
+                del zset[m]
+        zset.pop(member, None)
+        return [1]
+
+    async def get(self, key: str) -> str | None:
+        return self._strings.get(key)
+
+    async def set(self, key: str, value: str, ex: int | None = None) -> bool:
+        self._strings[key] = value
+        return True
+
+    async def ping(self) -> bool:
+        return True
+
+    async def close(self) -> None:
+        return None
 
 
 class MirrorSiteHandler(BaseHTTPRequestHandler):

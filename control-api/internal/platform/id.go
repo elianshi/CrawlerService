@@ -6,7 +6,6 @@ package platform
 
 import (
 	"crypto/rand"
-	"io"
 	"sync"
 	"time"
 

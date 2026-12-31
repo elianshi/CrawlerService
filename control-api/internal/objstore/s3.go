@@ -52,11 +52,11 @@ func New(ctx context.Context, o Options) (*Store, error) {
 	return s, nil
 }
 
-// Ready 执行一次桶 HEAD，失败返回错误。
+// Ready 执行一次桶 HEAD（BucketExists），失败返回错误。
 func (s *Store) Ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if _, err := s.StatBucket(ctx, s.bucket); err != nil {
+	if _, err := s.Client.BucketExists(ctx, s.bucket); err != nil {
 		return fmt.Errorf("object_store: %w", err)
 	}
 	return nil

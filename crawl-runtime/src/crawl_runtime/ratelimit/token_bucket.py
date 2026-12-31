@@ -124,19 +124,19 @@ class RateLimiter:
         member = f"{now_ms}-{id(policy)}"
 
         while True:
-            # 1) 令牌桶
+            # 1) 令牌桶（KEYS[1]=bucket；ARGV=rate, capacity, now_ms, requested）
             try:
                 allowed, wait_ms, _ = await self._eval(
-                    _BUCKET_LUA, 3, bucket_key, str(pol.max_rps), str(pol.capacity), str(now_ms), "1"
+                    _BUCKET_LUA, 1, bucket_key, str(pol.max_rps), str(pol.capacity), str(now_ms), "1"
                 )
             except aioredis.RedisError as exc:
                 raise RateLimitUnavailable(str(exc)) from exc
             if allowed:
-                # 2) 并发槽
+                # 2) 并发槽（KEYS[1]=slot；ARGV=now_ms, ttl_ms, limit, member）
                 try:
                     got, _slot_member, _ttl = await self._eval(
                         _CONC_LUA,
-                        4,
+                        1,
                         slot_key,
                         str(now_ms),
                         str(self._wait_timeout_ms),
@@ -166,7 +166,7 @@ class RateLimiter:
 
     async def release(self, host: str, member: str) -> None:
         try:
-            await self._eval(_RELEASE_LUA, 2, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member)
+            await self._eval(_RELEASE_LUA, 1, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member)
         except aioredis.RedisError:
             pass  # fail-closed 语义下 release 失败可容忍（租约 TTL 兜底）
 

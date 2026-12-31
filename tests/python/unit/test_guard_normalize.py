@@ -73,12 +73,12 @@ def test_classify_ipv4_literal() -> None:
 
 
 def test_classify_short_form_ipv4() -> None:
-    host, ip = classify_host_syntax("2130706433")
+    _host, ip = classify_host_syntax("2130706433")
     assert ip is not None and str(ip) == "127.0.0.1"
 
 
 def test_classify_octal_ipv4() -> None:
-    host, ip = classify_host_syntax("0177.0.0.1")
+    _host, ip = classify_host_syntax("0177.0.0.1")
     assert ip is not None and str(ip) == "127.0.0.1"
 
 

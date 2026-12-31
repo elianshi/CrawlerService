@@ -103,12 +103,14 @@ class HeadlessBrowserProvider(FetchProvider):
             return result
 
         verdict = self._guard.check(req.url)
+        # 首个请求前设置 host-resolver-rules（浏览器懒启动，launch 时注入）
+        if not self._resolver_rules and verdict.ips:
+            self._resolver_rules = ", ".join(f"MAP {verdict.url.host} {str(ip)}" for ip in verdict.ips)
         browser = await self._ensure_browser()
         network_log: list[dict[str, Any]] = []
         redirects: list[RedirectHop] = []
 
-        # --host-resolver-rules 在 launch 时注入（见 _ensure_browser 的 _resolver_rules）；
-        # page.route 拦截非 allowlist 子资源作为第二道防线。
+        # page.route 拦截非 allowlist 子资源（第二道防线，防 Chromium 内部请求绕 Guard）
         context = await browser.new_context(
             service_workers="block",
             user_agent=req.user_agent or "CrawlerServiceBot/0.1",

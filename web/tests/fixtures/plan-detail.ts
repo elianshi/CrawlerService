@@ -1,26 +1,151 @@
-/** 计划详情 fixture（契约 OpenAPI §getPlan；后端未就绪时 USE_FIXTURE 数据源）。 */
-import type { PlanDetailResponse } from '../../src/api/types'
-
-export const fixturePlanDetail: PlanDetailResponse = {
+/**
+ * 契约 fixture：GET /v1/plans/{plan_id} 响应（OpenAPI §getPlan；plan 结构对齐 crawl-plan.schema.json）。
+ * 用途：T-P1-21/25/28 在契约冻结、后端未就绪时先行开发（`VITE_USE_FIXTURE=true`）。
+ * 数值取自 docs/05 §3.1 的示例站点（docs.example.com，Docusaurus 文档站）。
+ */
+export const fixturePlanDetail = {
   plan_id: 'pl_fixture0000000000000001',
   analysis_id: 'an_fixture0000000000000001',
-  version: 1,
+  version: 2,
   status: 'validated',
-  source: 'draft',
-  supersedes: null,
-  created_by: 'fixture',
+  source: 'dry_run_fix',
+  supersedes: 1,
+  created_by: 'system',
   approved_by: null,
   approved_at: null,
   frozen_at: null,
-  created_at: '2026-12-31T00:00:00Z',
-  plan: {} as PlanDetailResponse['plan'],
+  created_at: '2026-12-31T05:04:00Z',
+  plan: {
+    plan_schema_version: '1.0',
+    scope: {
+      seeds: ['https://docs.example.com/'],
+      allowed_hosts: ['docs.example.com'],
+      include_patterns: [{ pattern: '^/docs/', reason: '文档正文' }],
+      exclude_patterns: [
+        { pattern: '^/blog/', reason: '用户意图为产品文档与定价' },
+        { pattern: '[?&](sort|filter)=', reason: '参数化列表导致组合爆炸' },
+      ],
+      url_templates: [
+        {
+          template: '/docs/{slug}',
+          archetype_id: 'doc_page',
+          estimated_count: 980,
+          sample_urls: ['https://docs.example.com/docs/getting-started'],
+          confidence: 0.9,
+        },
+      ],
+      max_depth: 4,
+      max_pages: 500,
+      max_bytes: 268435456,
+      content_types: ['text/html'],
+      languages: ['zh-CN', 'en'],
+      respect_robots: true,
+      include_attachments: false,
+    },
+    strategy: {
+      default_fetch: { mode: 'http', browser_fallback: true },
+      per_host: { concurrency: 1, delay_ms: 1000, max_rps: 1.0 },
+      timeouts: { connect_ms: 5000, read_ms: 20000, total_ms: 60000 },
+      retries: {
+        max_attempts: 3,
+        backoff_base_ms: 500,
+        max_backoff_ms: 30000,
+        retry_statuses: [408, 429, 500, 502, 503, 504],
+        respect_retry_after: true,
+      },
+      pagination: { enabled: false, patterns: [] },
+      extraction: {
+        default_engine: 'trafilatura',
+        llm_fallback: { enabled: false, max_page_ratio: 0.05, max_cost_ratio: 0.1 },
+      },
+      dedup: { near_dup_threshold: 0.92, simhash_bits: 64 },
+      change_detection: { etag: true, last_modified: true, content_hash: true, sitemap_lastmod: true },
+    },
+    page_archetypes: [
+      {
+        id: 'doc_page',
+        name: '文档正文页',
+        match: { url_patterns: ['/docs/**'], content_types: ['text/html'] },
+        sample_urls: ['https://docs.example.com/docs/getting-started'],
+        fetch: { mode: 'http', browser_fallback: true },
+        extract: {
+          engine: 'trafilatura',
+          selectors: { content: 'main article', title: 'h1' },
+          remove_selectors: ['.theme-doc-toc-desktop'],
+        },
+        expected_yield: { min_chars: 300, quality_floor: 0.6 },
+        priority_weight: 0.9,
+        confidence: 0.85,
+      },
+    ],
+    knowledge: {
+      knowledge_base_id: 'kb_fixture0000000000000001',
+      kb_connection_id: null,
+      document_grouping: 'page',
+      chunking: {
+        strategy: 'structure',
+        max_tokens: 500,
+        overlap_tokens: 0,
+        parent_child: true,
+        keep_tables_whole: true,
+        keep_code_whole: true,
+      },
+      contextualization: { enabled: true, mode: 'llm', max_prefix_tokens: 100 },
+      enrichment: { summary: false, keywords: true, qa: false, entities: false },
+      metadata_map: {},
+    },
+    budget: {
+      max_pages: 500,
+      max_bytes: 268435456,
+      max_duration_sec: 3600,
+      max_llm_cost_micros: 200000,
+      max_llm_calls: 60,
+    },
+    stopping: {
+      rules: [
+        { metric: 'empty_content_rate', op: 'gt', threshold: 0.25, min_samples: 10, action: 'pause_replan' },
+      ],
+      saturation: { metric: 'novelty', window_pages: 30, threshold: 0.15, min_pages: 50 },
+    },
+    recrawl: {
+      enabled: true,
+      default_interval_hours: 168,
+      min_interval_hours: 24,
+      max_interval_hours: 720,
+      change_signals: ['etag', 'last_modified', 'content_hash', 'sitemap_lastmod'],
+      max_pages_per_round_ratio: 0.3,
+    },
+    rationale:
+      'Docusaurus 静态文档站，正文位于 main article；排除博客与排序参数页；按 host 1 rps 抓取约 420 页需 8–12 分钟。',
+    confidence: 0.86,
+    low_confidence_fields: ['scope.url_templates[0].confidence'],
+    evidence: [
+      {
+        id: 'ev_1',
+        claim: '正文位于 main article',
+        url: 'https://docs.example.com/docs/getting-started',
+        observed: 'trafilatura yield 4,120 chars；main article 命中',
+        method: 'sample_extract',
+      },
+    ],
+    risks: [{ code: 'infinite_pagination', severity: 'low', description: '文档侧栏无分页，风险低' }],
+    unknowns: [{ question: '版本化文档路径（/docs/v1/、/docs/v2/）是否都需要？' }],
+  },
   dry_run: {
     status: 'passed',
-    checks: [{ check_id: 'schema', status: 'passed', detail: null }],
-    estimated_pages: 12,
-    estimated_duration_sec: 40,
-    estimated_llm_cost_micros: 8000,
-    sample_yield: [],
+    checks: [
+      { check_id: 'schema', status: 'passed' },
+      { check_id: 'selector_content', status: 'passed', detail: '3/3 samples matched' },
+      { check_id: 'scope_sanity', status: 'passed', detail: 'include 命中 980 个模板 URL' },
+      { check_id: 'budget_consistency', status: 'passed' },
+    ],
+    estimated_pages: 420,
+    estimated_duration_sec: 720,
+    estimated_llm_cost_micros: 35000,
+    sample_yield: [
+      { url: 'https://docs.example.com/docs/getting-started', markdown_chars: 4120, quality: 0.82 },
+      { url: 'https://docs.example.com/docs/webhooks', markdown_chars: 2980, quality: 0.78 },
+    ],
   },
   editable_fields: [
     'scope.max_pages',
@@ -36,6 +161,7 @@ export const fixturePlanDetail: PlanDetailResponse = {
     'recrawl.enabled',
   ],
   revisions: [
-    { version: 1, source: 'draft', created_at: '2026-12-31T00:00:00Z', note: 'fixture' },
+    { version: 1, source: 'draft', created_at: '2026-12-31T05:02:00Z', note: 'LLM 草案' },
+    { version: 2, source: 'dry_run_fix', created_at: '2026-12-31T05:04:00Z', note: '干跑自动修订：移除不稳定选择器' },
   ],
-}
+} as const

@@ -480,7 +480,8 @@ components:
             url: {type: string}
             intent: {type: ["string", "null"]}
         site_profile:
-          allOf:
+          anyOf:
+            - {type: "null"}
             - $ref: "../site-profile.schema.json"
         latest_plan:
           type: ["object", "null"]

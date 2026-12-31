@@ -18,8 +18,6 @@ const props = withDefaults(
   {},
 )
 
-const emit = defineEmits<{ highlight: [string] }>()
-
 const METHOD_LABEL: Record<string, string> = {
   robots: 'robots.txt',
   sitemap: 'sitemap',

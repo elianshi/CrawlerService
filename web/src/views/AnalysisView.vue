@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import AnalysisProgress from '../components/analysis/AnalysisProgress.vue'
 import CsButton from '../components/base/CsButton.vue'
 import CsEmptyState from '../components/base/CsEmptyState.vue'
@@ -16,7 +16,6 @@ import { texts } from '../i18n/texts'
 
 const props = defineProps<{ analysisId: string }>()
 
-const route = useRoute()
 const router = useRouter()
 const store = useAnalysisStore()
 

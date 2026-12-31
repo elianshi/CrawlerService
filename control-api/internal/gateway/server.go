@@ -19,12 +19,12 @@ import (
 
 // Dependencies 是 server 需要的组件（骨架阶段由 app 装配）。
 type Dependencies struct {
-	Logger     *slog.Logger
-	Metrics    *platform.Metrics
-	Keys       KeyStore
+	Logger      *slog.Logger
+	Metrics     *platform.Metrics
+	Keys        KeyStore
 	Idempotency IdempotencyStore
-	Readiness  ReadinessChecker
-	RatePerMin int
+	Readiness   ReadinessChecker
+	RatePerMin  int
 }
 
 // ReadinessChecker 聚合依赖就绪状态（/readyz）。

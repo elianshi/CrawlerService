@@ -73,7 +73,9 @@ class RobotsPolicy:
     async def _fetch_and_parse(self, url: str) -> RobotsVerdict:
         parts = urlsplit(url)
         host = parts.hostname or ""
-        robots_url = f"{parts.scheme}://{host}/robots.txt"
+        # 保留端口（镜像站 127.0.0.1:PORT；robots 按 host:port 粒度）
+        port_part = f":{parts.port}" if parts.port else ""
+        robots_url = f"{parts.scheme}://{host}{port_part}/robots.txt"
         started = time.monotonic()
         try:
             verdict_verdict = self._guard.check(robots_url)
@@ -87,8 +89,9 @@ class RobotsPolicy:
             client = self._guard.client_for(
                 verdict_verdict,
                 timeout=httpx.Timeout(
+                    self._settings.guard_read_timeout_s,
                     connect=self._settings.guard_connect_timeout_s,
-                    read=self._settings.guard_read_timeout_s,
+                    write=self._settings.guard_read_timeout_s,
                     pool=self._settings.guard_total_timeout_s,
                 ),
                 follow_redirects=False,

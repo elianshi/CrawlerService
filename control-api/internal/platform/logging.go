@@ -16,14 +16,14 @@ import (
 
 // 公共字段键（与 Python structlog / web 日志字段同名，snake_case）。
 const (
-	FieldTS         = "ts"
-	FieldService    = "service"
-	FieldVersion    = "version"
-	FieldEnv        = "env"
-	FieldTraceID    = "trace_id"
-	FieldSpanID     = "span_id"
-	FieldRequestID  = "request_id"
-	FieldTenantID   = "tenant_id"
+	FieldTS        = "ts"
+	FieldService   = "service"
+	FieldVersion   = "version"
+	FieldEnv       = "env"
+	FieldTraceID   = "trace_id"
+	FieldSpanID    = "span_id"
+	FieldRequestID = "request_id"
+	FieldTenantID  = "tenant_id"
 )
 
 // NewLogger 按配置构造根 logger。level 非法时回退 info。

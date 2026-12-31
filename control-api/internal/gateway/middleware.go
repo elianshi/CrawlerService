@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
+	"github.com/elianshi/CrawlerService/control-api/internal/store"
 )
 
 // contextKey 类型安全的上下文键。
@@ -200,12 +201,9 @@ type KeyStore interface {
 }
 
 // KeyRecord 是 api_keys 表行（P1 最小字段）。
-type KeyRecord struct {
-	KeyID    string
-	TenantID string
-	Scopes   []string
-	Status   string // active | revoked
-}
+type KeyRecord = store.KeyRecord
+
+// KeyRecord 兼容说明：gateway 直接复用 store 包的同名类型（字段一致）。
 
 // AuthMiddleware 解析 Authorization: Bearer <token> → principal（tenant/scopes）。
 // 令牌即 sha256 hex 比对 KeyStore；scope 校验在用例层（required_scopes）。
@@ -288,11 +286,8 @@ type IdempotencyStore interface {
 	Put(ctx context.Context, tenantID, scope, key string, rec IdempotentRecord) error
 }
 
-// IdempotentRecord 是首次响应的存档。
-type IdempotentRecord struct {
-	StatusCode int
-	Body       []byte
-}
+// IdempotentRecord 是首次响应的存档（复用 store 包类型，字段一致）。
+type IdempotentRecord = store.IdempotentRecord
 
 // IdempotencyMiddleware：POST 带 Idempotency-Key 时，同租户同 key 24h 内重放首次响应。
 // 响应头 Idempotent-Replay: true。scope 默认 "analyses"（由调用方注入，见 WithScope）。

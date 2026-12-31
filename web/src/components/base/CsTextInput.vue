@@ -9,7 +9,7 @@ const props = withDefaults(
     invalid?: boolean
     describedBy?: string
     autocomplete?: string
-    inputMode?: string
+    inputMode?: 'text' | 'search' | 'none' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal'
     spellcheck?: boolean
     mono?: boolean
     maxlength?: number

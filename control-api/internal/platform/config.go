@@ -15,9 +15,9 @@ import (
 // Env 是 control-api 进程的全部配置来源（仅环境变量；密钥不进日志）。
 type Env struct {
 	// 基础
-	AppEnv   string // development | test | production
-	LogLevel string // debug | info | warn | error
-	LogFormat string // json | console
+	AppEnv      string // development | test | production
+	LogLevel    string // debug | info | warn | error
+	LogFormat   string // json | console
 	ServiceName string
 
 	// HTTP
@@ -34,12 +34,12 @@ type Env struct {
 	RedisURL string
 
 	// S3 / MinIO
-	S3Endpoint           string
-	S3BucketSnapshots    string
-	S3AccessKeyID        string
-	S3SecretAccessKey    string
-	S3Region             string
-	S3ForcePathStyle     bool
+	S3Endpoint        string
+	S3BucketSnapshots string
+	S3AccessKeyID     string
+	S3SecretAccessKey string
+	S3Region          string
+	S3ForcePathStyle  bool
 
 	// 引导租户（仅 dev/test 写入种子 API Key）
 	BootstrapTenantID string
@@ -66,33 +66,33 @@ type Env struct {
 // 必填集合按 compose 服务段：APP_ENV/LOG_LEVEL/LOG_FORMAT 有默认值，其余按用途分组校验。
 func Load() (*Env, error) {
 	e := &Env{
-		AppEnv:                  getenv("APP_ENV", "development"),
-		LogLevel:                getenv("LOG_LEVEL", "info"),
-		LogFormat:               getenv("LOG_FORMAT", "json"),
-		ServiceName:             "control-api",
-		HTTPPort:                getenvInt("HTTP_PORT", 8080),
-		AdminPort:               getenvInt("ADMIN_PORT", 9090),
-		ControlDatabaseURL:      os.Getenv("CONTROL_DATABASE_URL"),
-		MigrationDatabaseURL:    firstNonEmpty(os.Getenv("MIGRATION_DATABASE_URL"), os.Getenv("DATABASE_URL")),
-		RedisURL:                os.Getenv("REDIS_URL"),
-		S3Endpoint:              os.Getenv("S3_ENDPOINT"),
-		S3BucketSnapshots:       getenv("S3_BUCKET_SNAPSHOTS", "crawler-snapshots"),
-		S3AccessKeyID:           os.Getenv("S3_ACCESS_KEY_ID"),
-		S3SecretAccessKey:       os.Getenv("S3_SECRET_ACCESS_KEY"),
-		S3Region:                getenv("S3_REGION", "us-east-1"),
-		S3ForcePathStyle:        getenvBool("S3_FORCE_PATH_STYLE", true),
-		BootstrapTenantID:       getenv("BOOTSTRAP_TENANT_ID", "t_local"),
-		BootstrapAPIKey:         os.Getenv("BOOTSTRAP_API_KEY"),
-		LLMRoute:                getenv("LLM_ROUTE", "direct"),
-		LLMBaseURL:              os.Getenv("LLM_BASE_URL"),
-		LLMAPIKey:               os.Getenv("LLM_API_KEY"),
-		LLMModelSmall:           os.Getenv("LLM_MODEL_SMALL"),
-		LLMModelStrong:          os.Getenv("LLM_MODEL_STRONG"),
-		LLMTimeoutSeconds:       getenvInt("LLM_TIMEOUT_SECONDS", 60),
-		LLMMaxRetries:           getenvInt("LLM_MAX_RETRIES", 2),
-		AnalysisLLMBudget:       getenvFloat("ANALYSIS_LLM_BUDGET_USD", 0.10),
+		AppEnv:                   getenv("APP_ENV", "development"),
+		LogLevel:                 getenv("LOG_LEVEL", "info"),
+		LogFormat:                getenv("LOG_FORMAT", "json"),
+		ServiceName:              "control-api",
+		HTTPPort:                 getenvInt("HTTP_PORT", 8080),
+		AdminPort:                getenvInt("ADMIN_PORT", 9090),
+		ControlDatabaseURL:       os.Getenv("CONTROL_DATABASE_URL"),
+		MigrationDatabaseURL:     firstNonEmpty(os.Getenv("MIGRATION_DATABASE_URL"), os.Getenv("DATABASE_URL")),
+		RedisURL:                 os.Getenv("REDIS_URL"),
+		S3Endpoint:               os.Getenv("S3_ENDPOINT"),
+		S3BucketSnapshots:        getenv("S3_BUCKET_SNAPSHOTS", "crawler-snapshots"),
+		S3AccessKeyID:            os.Getenv("S3_ACCESS_KEY_ID"),
+		S3SecretAccessKey:        os.Getenv("S3_SECRET_ACCESS_KEY"),
+		S3Region:                 getenv("S3_REGION", "us-east-1"),
+		S3ForcePathStyle:         getenvBool("S3_FORCE_PATH_STYLE", true),
+		BootstrapTenantID:        getenv("BOOTSTRAP_TENANT_ID", "t_local"),
+		BootstrapAPIKey:          os.Getenv("BOOTSTRAP_API_KEY"),
+		LLMRoute:                 getenv("LLM_ROUTE", "direct"),
+		LLMBaseURL:               os.Getenv("LLM_BASE_URL"),
+		LLMAPIKey:                os.Getenv("LLM_API_KEY"),
+		LLMModelSmall:            os.Getenv("LLM_MODEL_SMALL"),
+		LLMModelStrong:           os.Getenv("LLM_MODEL_STRONG"),
+		LLMTimeoutSeconds:        getenvInt("LLM_TIMEOUT_SECONDS", 60),
+		LLMMaxRetries:            getenvInt("LLM_MAX_RETRIES", 2),
+		AnalysisLLMBudget:        getenvFloat("ANALYSIS_LLM_BUDGET_USD", 0.10),
 		OTelExporterOTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
-		RateLimitPerMin:         getenvInt("RATE_LIMIT_PER_MIN", 600),
+		RateLimitPerMin:          getenvInt("RATE_LIMIT_PER_MIN", 600),
 	}
 	if err := e.validate(); err != nil {
 		return nil, err

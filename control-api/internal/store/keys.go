@@ -18,7 +18,7 @@ type KeyRecord struct {
 
 // MemoryKeyStore 实现 gateway.KeyStore：按 sha256(token) 查记录。
 type MemoryKeyStore struct {
-	mu    sync.RWMutex
+	mu     sync.RWMutex
 	byHash map[string]*KeyRecord
 }
 

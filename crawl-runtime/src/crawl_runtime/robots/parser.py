@@ -31,7 +31,7 @@ class Rule:
 
 
 def _wildcard_to_regex(pattern: str, end_anchor: bool) -> re.Pattern[str]:
-    """``*`` → ``.*``；结尾 ``$`` → 锚（仅当 pattern 以 $ 结尾）。del 与正则等价。"""
+    """``*`` → ``.*``；结尾 ``$`` → 锚（仅当 pattern 以 $ 结尾）。"""
     body = ""
     for ch in pattern:
         if ch == "*":
@@ -41,6 +41,7 @@ def _wildcard_to_regex(pattern: str, end_anchor: bool) -> re.Pattern[str]:
         else:
             body += re.escape(ch)
     if end_anchor and pattern.endswith("$"):
+        # 结尾 $ 是锚：去掉转义的 \$，替换为正则锚
         body = body[:-2] + "$"
     return re.compile(body)
 
@@ -139,7 +140,7 @@ def parse_robots(text: str, *, max_bytes: int = 512 * 1024) -> RobotsFile:
 
 
 def _make_rule(value: str, *, allow: bool) -> Rule:
-    wildcard = "*" in value
+    wildcard = "*" in value or value.endswith("$")
     end_anchor = value.endswith("$")
     return Rule(pattern=value, allow=allow, wildcard=wildcard, end_anchor=end_anchor)
 

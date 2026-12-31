@@ -23,7 +23,7 @@ import { isApiError, toApiError } from '../api/error-types'
 import { usePlanEditor } from '../composables/usePlanEditor'
 import { formatConfidence, formatCostMicros } from '../api/types'
 import { texts } from '../i18n/texts'
-import type { PlanDetailResponse, RevisionItem } from '../api/types'
+import type { DryRunSummary, PlanDetailResponse, RevisionItem, SiteProfile } from '../api/types'
 
 /**
  * U2 计划审查台（US-2/3/4；u2-plan-review.md）。
@@ -104,8 +104,8 @@ async function onDryRun() {
 }
 
 async function onSave() {
-  if (!plan.value || !editor.hasDrafts) return
-  editor.busy = true
+  if (!plan.value || !editor.hasDrafts.value) return
+  editor.busy.value = true
   actionError.value = null
   try {
     const result = await editPlan(plan.value.plan_id, {
@@ -128,7 +128,7 @@ async function onSave() {
       actionError.value = toApiError(cause)
     }
   } finally {
-    editor.busy = false
+    editor.busy.value = false
   }
 }
 
@@ -265,7 +265,7 @@ function hostOf(seed: string | undefined): string {
       <PlanVerdictBar
         :plan="plan"
         :analysis-id="analysisId"
-        :dry-run="plan.dry_run ?? null"
+        :dry-run="(plan.dry_run ?? null) as DryRunSummary | null"
         :repair-rounds="repairRounds"
         :dry-run-running="dryRunRunning"
         :edit-draft-count="editor.count.value"
@@ -538,10 +538,10 @@ function hostOf(seed: string | undefined): string {
         <aside class="flex flex-col gap-3 lg:sticky" style="top: calc(var(--header-h) + var(--subbar-h) + var(--space-3)); align-self: start">
           <CsTabs v-model:active="activeTab" :tabs="tabs" />
           <div v-show="activeTab === 'evidence'" role="tabpanel" :aria-labelledby="`tab-evidence`" class="max-h-[70vh] overflow-y-auto pr-1">
-            <EvidenceList :evidence="evidence" :highlight-id="highlightEvidence" @highlight="highlightEvidence = $event" />
+            <EvidenceList :evidence="(evidence as SiteProfile['evidence']) ?? []" :highlight-id="highlightEvidence" />
           </div>
           <div v-show="activeTab === 'dryrun'" role="tabpanel" :aria-labelledby="`tab-dryrun`" class="max-h-[70vh] overflow-y-auto pr-1">
-            <DryRunPanel :dry-run="plan.dry_run ?? null" :revisions="revisions" :running="dryRunRunning" />
+            <DryRunPanel :dry-run="(plan.dry_run ?? null) as DryRunSummary | null" :revisions="revisions" :running="dryRunRunning" />
           </div>
           <div v-show="activeTab === 'versions'" role="tabpanel" :aria-labelledby="`tab-versions`" class="max-h-[70vh] overflow-y-auto pr-1">
             <PlanVersionHistory :revisions="revisions" :current-version="plan.version" @diff="onVersionDiff" @switch="onVersionSwitch" />
@@ -582,7 +582,7 @@ function hostOf(seed: string | undefined): string {
     <DiffView
       :open="diffOpen"
       :revision="revisions.find((item) => item.version === diffVersion) ?? null"
-      :compare-to="diffVersion"
+      :compare-to="diffVersion ?? undefined"
       @close="diffOpen = false"
     />
   </div>

@@ -2,13 +2,13 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { analysisEventsUrl, getAnalysis } from '../api/analyses'
 import { toApiError } from '../api/error-types'
-import type { AnalysisDetail, AnalysisEvent } from '../api/types'
+import type { AnalysisDetailResponse, AnalysisEvent } from '../api/types'
 
 /** 分析终态事件（命中后停连并对账）。 */
 const TERMINAL_EVENTS = ['analysis.ready', 'analysis.failed'] as const
 
 export const useAnalysisStore = defineStore('analyses', () => {
-  const detail = ref<AnalysisDetail | null>(null)
+  const detail = ref<AnalysisDetailResponse | null>(null)
   const events = ref<AnalysisEvent[]>([])
   const loading = ref(false)
   const error = ref<unknown>(null)
@@ -18,7 +18,7 @@ export const useAnalysisStore = defineStore('analyses', () => {
   const isFailed = computed(() => detail.value?.status === 'failed' || detail.value?.status === 'cancelled')
   const latestPlan = computed(() => detail.value?.latest_plan ?? null)
 
-  async function load(analysisId: string, signal?: AbortSignal): Promise<AnalysisDetail | null> {
+  async function load(analysisId: string, signal?: AbortSignal): Promise<AnalysisDetailResponse | null> {
     loading.value = true
     error.value = null
     try {
@@ -49,7 +49,7 @@ export const useAnalysisStore = defineStore('analyses', () => {
     lastSeq.value = 0
   }
 
-  function lastSeqOf(_detail: AnalysisDetail | null): number {
+  function lastSeqOf(_detail: AnalysisDetailResponse | null): number {
     // 快照不带 seq；SSE 从 0 开始重放由服务端按 Last-Event-ID 处理
     return 0
   }

@@ -110,10 +110,9 @@ type PhaseState = 'pending' | 'active' | 'done' | 'failed'
 function phaseState(index: number): PhaseState {
   const phase = PHASES[index]
   if (!phase) return 'pending'
-  if (store.isFailed.value) {
+  if (store.isFailed) {
     const failedIndex = store.events.findIndex((event) => event.type === 'analysis.failed')
     if (failedIndex >= 0) {
-      const doneCount = store.events.filter((event) => event.type === phase.done).length
       // 失败发生在哪一阶段之后，该阶段即失败
       const lastDone = store.events
         .slice(0, failedIndex)

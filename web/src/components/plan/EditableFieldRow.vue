@@ -25,7 +25,7 @@ const props = defineProps<{
 }>()
 
 const editing = ref(false)
-const draftValue = ref<unknown>(undefined)
+const draftValue = ref('')
 const patternDraft = ref('')
 const reasonDraft = ref('')
 
@@ -53,7 +53,8 @@ watch(
 
 function startEdit() {
   if (!isEditable.value) return
-  draftValue.value = entry.value?.newValue ?? oldValue.value
+  const initial = entry.value?.newValue ?? oldValue.value
+  draftValue.value = initial === null || initial === undefined ? '' : String(initial)
   patternDraft.value = ''
   reasonDraft.value = entry.value?.reason ?? ''
   editing.value = true

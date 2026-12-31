@@ -17,8 +17,6 @@ const props = withDefaults(
   {},
 )
 
-const emit = defineEmits<{ retry: []; dismiss: [] }>()
-
 const apiError = computed(() => (isApiError(props.error) ? props.error : null))
 const label = computed(() => (apiError.value ? errorCodeLabel(apiError.value.code) : '发生未知错误'))
 const requestId = computed(() => apiError.value?.requestId ?? null)

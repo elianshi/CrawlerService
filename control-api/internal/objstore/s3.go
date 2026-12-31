@@ -21,12 +21,12 @@ type Store struct {
 
 // Options 由 platform.Env 映射。
 type Options struct {
-	Endpoint       string
-	Bucket         string
-	AccessKeyID    string
+	Endpoint        string
+	Bucket          string
+	AccessKeyID     string
 	SecretAccessKey string
-	Region         string
-	ForcePathStyle bool
+	Region          string
+	ForcePathStyle  bool
 }
 
 // New 建客户端并校验桶存在（minio-init 已建桶；缺失即 fail-closed）。

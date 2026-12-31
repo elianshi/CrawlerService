@@ -107,13 +107,7 @@ export type EditPlanOp =
 
 export type PlanEdit = { op: EditPlanOp; path: string; value?: unknown }
 
-export type EditPlanResponse = {
-  plan_id: string
-  version: number
-  status: PlanDetail['status']
-  requires_dry_run: boolean
-  validation?: unknown
-}
+/** EditPlanResponse 契约见上方别名（components['schemas']['EditPlanResponse']）；此处不再重复定义。 */
 
 /** 分析事件（contracts/events/analysis.schema.json 信封；data 由各事件定义）。 */
 export type AnalysisEventType =

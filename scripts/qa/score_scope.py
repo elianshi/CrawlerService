@@ -68,11 +68,38 @@ def _template_covers(path: str, templates: list[dict]) -> bool:
         tpl = t.get("template", "")
         if not tpl:
             continue
-        # /docs/{slug} → 正则 /docs/[^/]+
+        # /docs/{slug} → /docs/[^/]+；/post/{year}/{slug} → /post/[^/]+/[^/]+
         rx = re.escape(tpl)
         rx = re.sub(r"\\\{[^}]+\\\}", "[^/]+", rx)
         rx = rx.replace(r"\\\*", ".*")
         if re.fullmatch(rx, path):
+            return True
+    return False
+
+
+def _template_prefix_covers(path: str, templates: list[dict]) -> bool:
+    """模板的路径前缀覆盖：/docs/{slug} 也应覆盖 /docs/api/auth（子路径）。
+
+    把模板按 / 切段，占位符段匹配任意非空段，其余段要求相等；
+    模板段数 ≤ 路径段数时按前缀匹配（文档站常见：模板只到一级栏目）。
+    """
+    tpl_segs = [s for s in templates and path.split("/") if s]
+    path_segs = [s for s in path.split("/") if s]
+    for t in templates:
+        tpl = t.get("template", "")
+        if not tpl:
+            continue
+        tpl_segs = [s for s in tpl.split("/") if s]
+        if not tpl_segs or len(tpl_segs) > len(path_segs):
+            continue
+        ok = True
+        for i, seg in enumerate(tpl_segs):
+            if seg.startswith("{") and seg.endswith("}"):
+                continue
+            if seg != path_segs[i]:
+                ok = False
+                break
+        if ok:
             return True
     return False
 
@@ -96,7 +123,7 @@ def score_site(site: dict, plan: dict) -> SiteScore:
             if included and excludes:
                 included = not any(_matches(path, p) for p in excludes)
             if included and templates:
-                included = _template_covers(path, templates)
+                included = _template_covers(path, templates) or _template_prefix_covers(path, templates)
             if kind == "core":
                 result.core_total += 1
                 if included:

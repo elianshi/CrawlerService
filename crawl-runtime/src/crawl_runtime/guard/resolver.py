@@ -1,0 +1,129 @@
+"""受控 DNS 解析（docs/06 §2.1 步骤 3）：dnspython、超时、TTL 缓存、全记录分类。
+
+- 取全部 A/AAAA 记录；**任一**落入禁止网段即拒绝（不只取第一个）；
+- 缓存按 TTL（负缓存短 TTL）；解析失败抛 ``GuardError(CONNECTION_ERROR)``；
+- 测试/镜像站可注入 ``ResolverFn``（mock resolver 接缝，qa 矩阵 GUARD-020）。
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from ipaddress import IPv4Address, IPv6Address
+
+import dns.exception
+import dns.resolver
+import dns.rdatatype
+
+from crawl_runtime.guard.errors import GuardError, GuardReason
+from crawl_runtime.guard.iprules import is_forbidden, is_local_name
+
+ResolverFn = Callable[[str, float], list[IPv4Address | IPv6Address]]
+
+
+@dataclass(frozen=True)
+class Resolution:
+    host: str
+    ips: tuple[IPv4Address | IPv6Address, ...]
+    cached: bool = False
+    resolved_at: float = field(default_factory=time.time)
+
+    @property
+    def age_s(self) -> float:
+        return time.time() - self.resolved_at
+
+
+class TtlCache:
+    def __init__(self) -> None:
+        self._store: dict[str, tuple[float, Resolution]] = {}
+
+    def get(self, host: str, ttl_s: int, negative_ttl_s: int) -> Resolution | None:
+        entry = self._store.get(host)
+        if entry is None:
+            return None
+        expires_at, res = entry
+        ttl = ttl_s if res.ips else negative_ttl_s
+        if time.time() >= expires_at:
+            del self._store[host]
+            return None
+        return res
+
+    def set(self, host: str, res: Resolution, ttl_s: int, negative_ttl_s: int) -> None:
+        ttl = ttl_s if res.ips else negative_ttl_s
+        self._store[host] = (time.time() + ttl, res)
+
+
+def _default_resolver_fn(host: str, timeout_s: float) -> list[IPv4Address | IPv6Address]:
+    resolver = dns.resolver.Resolver(configure=True)
+    resolver.timeout = timeout_s
+    resolver.lifetime = timeout_s
+    ips: list[IPv4Address | IPv6Address] = []
+    for rdtype in (dns.rdatatype.A, dns.rdatatype.AAAA):
+        try:
+            answers = resolver.resolve(host, rdtype, raise_on_no_answer=False)
+        except (dns.exception.DNSException, OSError):
+            continue
+        for rdata in answers:
+            ips.append(rdata.address if isinstance(rdata.address, IPv4Address | IPv6Address) else IPv4Address(str(rdata.address)))
+    # 去重保序
+    seen: set[IPv4Address | IPv6Address] = set()
+    ordered: list[IPv4Address | IPv6Address] = []
+    for ip in ips:
+        if ip not in seen:
+            seen.add(ip)
+            ordered.append(ip)
+    return ordered
+
+
+class GuardResolver:
+    """Guard 的 DNS 层：全记录解析 + 禁止网段分类 + TTL 缓存。"""
+
+    def __init__(
+        self,
+        *,
+        timeout_s: float = 2.0,
+        cache_ttl_s: int = 300,
+        negative_ttl_s: int = 60,
+        resolver_fn: ResolverFn | None = None,
+    ) -> None:
+        self.timeout_s = timeout_s
+        self.cache_ttl_s = cache_ttl_s
+        self.negative_ttl_s = negative_ttl_s
+        self._resolver_fn = resolver_fn or _default_resolver_fn
+        self._cache = TtlCache()
+        self.resolve_calls = 0  # 测试断言：rebinding 后连接层不再解析
+
+    def resolve(self, host: str) -> Resolution:
+        """解析并分类；返回全部记录（调用方固定使用）。拒绝逻辑在 ``check``。"""
+        cached = self._cache.get(host, self.cache_ttl_s, self.negative_ttl_s)
+        if cached is not None:
+            return Resolution(host, cached.ips, cached=True, resolved_at=cached.resolved_at)
+
+        self.resolve_calls += 1
+        try:
+            ips = self._resolver_fn(host, self.timeout_s)
+        except Exception as exc:  # dns 异常/OSError 统一转 Guard 错误
+            raise GuardError(GuardReason.CONNECTION_ERROR, f"dns resolve failed: {exc}") from exc
+        res = Resolution(host, tuple(ips))
+        self._cache.set(host, res, self.cache_ttl_s, self.negative_ttl_s)
+        return res
+
+    def check(self, host: str) -> Resolution:
+        """解析 + 分类：本地名拒绝、任一禁止网段即拒。"""
+        if is_local_name(host):
+            raise GuardError(GuardReason.BLOCKED_PRIVATE, f"local name: {host}")
+        res = self.resolve(host)
+        if not res.ips:
+            raise GuardError(GuardReason.CONNECTION_ERROR, f"dns no records: {host}")
+        for ip in res.ips:
+            if is_forbidden(ip):
+                raise GuardError(
+                    GuardReason.BLOCKED_PRIVATE,
+                    f"host {host} resolves to forbidden ip {ip}",
+                    details=[{"host": host, "ip": str(ip)}],
+                )
+        return res
+
+    def invalidate(self, host: str) -> None:
+        self._cache._store.pop(host, None)  # noqa: SLF001 — 测试/强制刷新用

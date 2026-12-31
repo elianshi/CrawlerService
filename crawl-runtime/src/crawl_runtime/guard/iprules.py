@@ -52,7 +52,7 @@ def _decode_embedded_v4(ip: IPv6Address) -> IPv4Address | None:
     """内嵌 IPv4 解码：IPv4-mapped(::ffff:a.b.c.d)、IPv4-compatible(::a.b.c.d)、
     6to4(2002::/16)、Teredo(2001:0::/32 客户端地址异或 0xffffffff)。无内嵌返回 None。"""
     packed = ip.packed
-    if packed[:12] == b"\x00" * 10 + b"\xff\xff":  # IPv4-mapped
+    if packed[:10] == b"\x00" * 10 and packed[10:12] == b"\xff\xff":  # IPv4-mapped
         return IPv4Address(bytes(packed[12:16]))
     if packed[:12] == b"\x00" * 12:  # IPv4-compatible
         return IPv4Address(bytes(packed[12:16]))

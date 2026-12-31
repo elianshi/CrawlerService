@@ -109,11 +109,21 @@ func TestNewRouter_NotFoundEnvelope(t *testing.T) {
 }
 
 func TestNewAdminRouter_Metrics(t *testing.T) {
-	r := NewAdminRouter()
+	reg := prometheus.NewRegistry()
+	platform.NewMetrics(reg, "control-api", "test")
+	r := NewAdminRouter(reg)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	assert.Equal(t, http.StatusOK, rec.Code)
-	// promhttp 默认注册器：验证可抓取（含 go_* 与 promhttp_* 指标）。
+	// 注册表指标：build_info 应出现。
+	assert.Contains(t, rec.Body.String(), "build_info")
+}
+
+func TestNewAdminRouter_MetricsDefaultRegistry(t *testing.T) {
+	r := NewAdminRouter(nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "go_goroutines")
 }
 

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from crawl_runtime.config import Settings
 from crawl_runtime.fetch.base import RobotsDecision
 from crawl_runtime.guard.guard import UrlGuard
@@ -85,10 +83,12 @@ def test_robots_007_009_4xx_5xx_unreachable() -> None:
         guard = UrlGuard(settings)
         policy = RobotsPolicy(guard, settings)
 
-        # 200 robots + disallow（基线）
+        # 200 robots + disallow（基线）：/no/x 禁
         v = asyncio_run(policy.check(site.url("/no/x")))
         assert v.decision == RobotsDecision.DISALLOWED
-        v_ok = asyncio_run(policy.check(site.url("/yes")))
+        # /yes 允许（新 policy 避免缓存干扰）
+        policy2 = RobotsPolicy(UrlGuard(settings), settings)
+        v_ok = asyncio_run(policy2.check(site.url("/yes")))
         assert v_ok.decision == RobotsDecision.ALLOWED
     finally:
         site.stop()

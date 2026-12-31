@@ -158,7 +158,7 @@ func serve(args []string) error {
 		Readiness:   checker,
 		RatePerMin:  env.RateLimitPerMin,
 	})
-	admin := gateway.NewAdminRouter()
+	admin := gateway.NewAdminRouter(promRegistry)
 
 	srv := gateway.NewServer(router, admin, env.HTTPPort, env.AdminPort)
 	errCh := srv.Start()

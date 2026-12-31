@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
@@ -61,9 +62,14 @@ func NewRouter(deps Dependencies) *chi.Mux {
 }
 
 // NewAdminRouter 构造管理端口路由（/metrics；P2 起 /admin/v1/*）。
-func NewAdminRouter() *chi.Mux {
+// registry 为 nil 时用默认注册器（测试/独立使用）。
+func NewAdminRouter(registry prometheus.Gatherer) *chi.Mux {
 	r := chi.NewRouter()
-	r.Handle("/metrics", promhttp.Handler())
+	if registry != nil {
+		r.Handle("/metrics", promhttp.HandlerFor(registry, promhttp.HandlerOpts{}))
+	} else {
+		r.Handle("/metrics", promhttp.Handler())
+	}
 	r.Get("/healthz", handleHealthz)
 	return r
 }

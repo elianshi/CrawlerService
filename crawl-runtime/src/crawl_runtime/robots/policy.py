@@ -62,8 +62,6 @@ class RobotsPolicy:
             return _with_cached(cached.verdict)
 
         verdict = await self._fetch_and_parse(url)
-        print("DBG verdict:", verdict.decision, verdict.rule, "for", url)
-        print("DBG fetch url:", url)
         ttl = (
             self._settings.robots_cache_ttl_s
             if verdict.decision != RobotsDecision.UNAVAILABLE
@@ -111,7 +109,6 @@ class RobotsPolicy:
             rf = parse_robots(text, max_bytes=self._settings.robots_max_bytes)
             ROBOTS_RETRIEVAL.add(result="ok")
             decision, rule = _decide(rf, self._settings.crawl_user_agent, url)
-            print("DBG decide:", decision, rule, "for", url)
             ROBOTS_DECISIONS.add(decision=str(decision), rule=rule or "none")
             return RobotsVerdict(
                 decision,

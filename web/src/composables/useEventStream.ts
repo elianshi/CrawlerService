@@ -1,22 +1,27 @@
-import { ref, shallowRef, type Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 
 /**
  * SSE 消费封装（T-P1-15；docs/05 §1.4 + contracts/events/analysis.schema.json）。
+ *
  * 为什么不用 EventSource：需要携带 `Authorization: Bearer` 头，EventSource 不支持自定义头。
+ *
  * 行为：
- * - 解析 `id:` / `event:` / `data:` 帧；`:` 开头为注释（心跳），不计 seq；
- * - 游标：记住最后处理的 seq，重连时发 `Last-Event-ID: <seq>`（并保留 `?since=` 兼容）；
- * - 去重：按 `event_id` 去重（至少一次投递可能重复）；
- * - 重连：指数退避 + 抖动（1s → 30s 上限），重连期间 `status = 'reconnecting'`；
- * - 保留期：服务端提示过期（事件 7 天）或超过 maxRetries 时不再重连，标记 `expired`，由调用方拉资源快照；
- * - 终态：调用方通过 terminalTypes 指定终态事件（如 analysis.ready / analysis.failed），命中后停连并触发 onSettled。
+ * - 解析 `id:` / `event:` / `data:` 帧；`:` 开头为注释行（心跳，15s 一次，不计 seq）。
+ * - 游标：记住最后处理的 seq，重连发 `Last-Event-ID: <seq>`。
+ * - 去重：按 `event_id` 去重（至少一次投递可能重复）。
+ * - 重连：指数退避 + 抖动（默认 1s → 30s 上限），期间 status='reconnecting'。
+ * - 保留期/上限：404、410 或超过 maxRetries → status='expired'，由调用方改拉资源快照。
+ * - 终态：terminalTypes 命中后停连并触发 onSettled（reason='terminal'）。
  */
 
+export type EventStreamStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'expired'
+
 export type EventStreamOptions<T> = {
-  url: string
-  /** 终态事件 type 列表；命中后停止重连并回调 onSettled。 */
+  url: string | (() => string)
+  /** Bearer token 读取（每次连接时读，避免 store 循环依赖）。 */
+  getToken?: () => string | null
+  /** 终态事件 type；命中后停止重连并回调 onSettled。 */
   terminalTypes?: readonly string[]
-  /** 心跳注释行（默认 `:` 开头即忽略）。 */
   onHeartbeat?: () => void
   onEvent?: (event: T) => void
   onSettled?: (info: { reason: 'terminal' | 'expired' | 'closed'; lastSeq: number }) => void
@@ -24,11 +29,12 @@ export type EventStreamOptions<T> = {
   maxRetries?: number
   initialBackoffMs?: number
   maxBackoffMs?: number
+  /** 事件缓冲上限（超出丢弃最旧，仅影响可回看历史；重放以 seq 为准）。 */
+  maxEvents?: number
   signal?: AbortSignal
   fetchImpl?: typeof fetch
+  sleepImpl?: (ms: number) => Promise<void>
 }
-
-export type EventStreamStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'expired'
 
 export type EventStream<T> = {
   status: Ref<EventStreamStatus>
@@ -42,11 +48,12 @@ export type EventStream<T> = {
   reconnect: () => void
 }
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T> {
   const {
     url,
+    getToken,
     terminalTypes = [],
     onHeartbeat,
     onEvent,
@@ -55,21 +62,23 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
     maxRetries = 12,
     initialBackoffMs = 1000,
     maxBackoffMs = 30_000,
+    maxEvents = 500,
     signal,
-    fetchImpl = globalThis.fetch,
+    fetchImpl = globalThis.fetch.bind(globalThis),
+    sleepImpl = defaultSleep,
   } = options
 
-  const status = ref<EventStreamStatus>('idle') as Ref<EventStreamStatus>
+  const status = ref<EventStreamStatus>('idle')
   const lastEventId = ref<string | null>(null)
   const lastSeq = ref(0)
-  const events = ref([]) as Ref<T[]>
-  const error = shallowRef<unknown>(null)
+  const events = ref<T[]>([]) as Ref<T[]>
+  const error = ref<unknown>(null)
 
   const seen = new Set<string>()
   let controller: AbortController | null = null
   let stopped = false
-  let attempt = 0
   let settled = false
+  let attempt = 0
 
   function setStatus(next: EventStreamStatus) {
     status.value = next
@@ -77,16 +86,15 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
   }
 
   function handleFrame(raw: string) {
-    // 一帧可能含多行；`:` 开头是注释（心跳）
     let id: string | null = null
-    let eventType = 'message'
+    let eventType: string | null = null
     const dataLines: string[] = []
-    let sawHeartbeat = false
+    let commentOnly = false
 
     for (const line of raw.split('\n')) {
       if (line === '') continue
       if (line.startsWith(':')) {
-        sawHeartbeat = true
+        commentOnly = true
         continue
       }
       const colon = line.indexOf(':')
@@ -98,11 +106,10 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
       else if (field === 'data') dataLines.push(value)
     }
 
-    if (sawHeartbeat && dataLines.length === 0 && id === null) {
-      onHeartbeat?.()
+    if (dataLines.length === 0) {
+      if (commentOnly) onHeartbeat?.()
       return
     }
-    if (dataLines.length === 0) return
 
     let payload: unknown
     try {
@@ -110,30 +117,31 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
     } catch {
       return
     }
+    const record = (payload ?? {}) as Record<string, unknown>
 
-    const eventId = typeof (payload as { event_id?: unknown }).event_id === 'string'
-      ? (payload as { event_id: string }).event_id
-      : null
+    const eventId = typeof record.event_id === 'string' ? record.event_id : null
     if (eventId) {
-      if (seen.has(eventId)) return // 至少一次投递的重复事件
+      if (seen.has(eventId)) return // 重复投递
       seen.add(eventId)
-      if (seen.size > 5000) seen.clear() // 长会话防膨胀（保留最近一批即可，重放靠 seq）
     }
 
-    const seq = typeof (payload as { seq?: unknown }).seq === 'number' ? (payload as { seq: number }).seq : null
-    if (seq !== null) {
-      lastSeq.value = seq
-      lastEventId.value = String(seq)
-    } else if (id !== null) {
-      lastSeq.value = Number.parseInt(id, 10) || lastSeq.value
-      lastEventId.value = id
+    if (typeof record.seq === 'number') {
+      lastSeq.value = record.seq
+      lastEventId.value = String(record.seq)
+    } else if (id !== null && id !== '') {
+      const parsed = Number.parseInt(id, 10)
+      if (!Number.isNaN(parsed)) {
+        lastSeq.value = parsed
+        lastEventId.value = id
+      }
     }
 
-    const event = { ...(payload as object), type: (payload as { type?: string }).type ?? eventType } as T
+    const type = typeof record.type === 'string' ? record.type : eventType
+    const event = { ...record, type } as T
     events.value.push(event)
+    if (events.value.length > maxEvents) events.value.splice(0, events.value.length - maxEvents)
     onEvent?.(event)
 
-    const type = (event as { type?: string }).type
     if (type && terminalTypes.includes(type) && !settled) {
       settled = true
       stopped = true
@@ -145,11 +153,7 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
 
   async function consume(response: Response) {
     const body = response.body
-    if (!body) {
-      // 无 body（例如错误响应）：交给调用方按状态处理
-      setStatus('closed')
-      return
-    }
+    if (!body) return
     const reader = body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
@@ -160,9 +164,8 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
         buffer += decoder.decode(value, { stream: true })
         let boundary = buffer.indexOf('\n\n')
         while (boundary !== -1) {
-          const frame = buffer.slice(0, boundary)
+          handleFrame(buffer.slice(0, boundary))
           buffer = buffer.slice(boundary + 2)
-          handleFrame(frame)
           boundary = buffer.indexOf('\n\n')
         }
       }
@@ -170,48 +173,6 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
     } finally {
       reader.releaseLock()
     }
-  }
-
-  async function connect() {
-    if (stopped) return
-    controller = new AbortController()
-    const headers: Record<string, string> = { Accept: 'text/event-stream' }
-    const token = readToken()
-    if (token) headers.Authorization = `Bearer ${token}`
-    if (lastEventId.value !== null) headers['Last-Event-ID'] = lastEventId.value
-
-    let response: Response
-    try {
-      response = await fetchImpl(url, { headers, signal: controller.signal })
-    } catch (cause) {
-      if (signal?.aborted || stopped) return
-      error.value = cause
-      await scheduleRetry()
-      return
-    }
-
-    if (!response.ok) {
-      // 410 / 404 之类：保留期外或资源不存在 → 停止重连，交给调用方拉快照
-      if (response.status === 404 || response.status === 410) {
-        setStatus('expired')
-        onSettled?.({ reason: 'expired', lastSeq: lastSeq.value })
-        return
-      }
-      error.value = new Error(`SSE ${response.status}`)
-      await scheduleRetry()
-      return
-    }
-
-    attempt = 0
-    setStatus('open')
-    try {
-      await consume(response)
-    } catch (cause) {
-      if (signal?.aborted || stopped) return
-      error.value = cause
-    }
-    if (!stopped && !settled) await scheduleRetry()
-    else if (!settled) setStatus('closed')
   }
 
   async function scheduleRetry() {
@@ -223,14 +184,56 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
     }
     setStatus('reconnecting')
     const backoff = Math.min(initialBackoffMs * 2 ** (attempt - 1), maxBackoffMs)
-    const jitter = backoff * 0.2 * Math.random()
-    await sleep(backoff + jitter)
+    await sleepImpl(backoff)
     if (!stopped) await connect()
   }
 
-  let tokenReader: () => string | null = () => null
-  function readToken(): string | null {
-    return tokenReader()
+  async function connect() {
+    if (stopped) return
+    controller = new AbortController()
+    const headers: Record<string, string> = { Accept: 'text/event-stream' }
+    const token = getToken?.()
+    if (token) headers.Authorization = `Bearer ${token}`
+    if (lastEventId.value !== null) headers['Last-Event-ID'] = lastEventId.value
+
+    let response: Response
+    try {
+      response = await fetchImpl(typeof url === 'function' ? url() : url, {
+        headers,
+        signal: controller.signal,
+      })
+    } catch (cause) {
+      if (stopped || signal?.aborted) return
+      error.value = cause
+      await scheduleRetry()
+      return
+    }
+
+    if (!response.ok) {
+      if (response.status === 404 || response.status === 410) {
+        setStatus('expired')
+        onSettled?.({ reason: 'expired', lastSeq: lastSeq.value })
+        return
+      }
+      error.value = new Error(`SSE ${response.status}`)
+      setStatus('reconnecting')
+      await scheduleRetry()
+      return
+    }
+
+    attempt = 0
+    setStatus('open')
+    try {
+      await consume(response)
+    } catch (cause) {
+      if (stopped || signal?.aborted) return
+      error.value = cause
+    }
+    if (stopped || settled) {
+      if (!settled) setStatus('closed')
+      return
+    }
+    await scheduleRetry()
   }
 
   function close() {
@@ -243,12 +246,8 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
     stopped = false
     settled = false
     attempt = 0
+    seen.clear()
     void connect()
-  }
-
-  // 允许外部注入 token 读取（避免循环依赖 store）
-  function setTokenReader(reader: () => string | null) {
-    tokenReader = reader
   }
 
   const onExternalAbort = () => close()
@@ -256,13 +255,5 @@ export function useEventStream<T>(options: EventStreamOptions<T>): EventStream<T
 
   void connect()
 
-  return {
-    status: status as Ref<EventStreamStatus>,
-    lastEventId,
-    lastSeq,
-    events,
-    error,
-    close,
-    reconnect,
-  } as EventStream<T> & { setTokenReader: (reader: () => string | null) => void }
+  return { status, lastEventId, lastSeq, events, error, close, reconnect }
 }

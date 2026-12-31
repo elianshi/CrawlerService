@@ -225,6 +225,141 @@ export interface components {
                 request_id?: string;
             };
         };
+        CreateAnalysisRequest: {
+            /**
+             * Format: uri
+             * @description 入口 URL（http/https）
+             */
+            url: string;
+            /** @description 用户意图；空则默认意图 */
+            intent?: string;
+            options?: {
+                language_hints?: string[];
+                max_pages?: number;
+                /** @description 分析预算覆盖（默认 $0.10） */
+                max_llm_cost_micros?: number;
+                /** @description 目标知识库 */
+                knowledge_base_id?: string;
+                /** @description 外部 KB 适配器连接 */
+                kb_connection_id?: string | null;
+                /** @default false */
+                auto_approve: boolean;
+            };
+        };
+        AnalysisCreatedResponse: {
+            analysis_id: string;
+            /** @enum {unknown} */
+            status: "queued" | "analyzing" | "ready" | "failed" | "cancelled";
+            /** Format: date-time */
+            created_at: string;
+            links: {
+                self?: string;
+                events?: string;
+            };
+        };
+        AnalysisDetailResponse: {
+            analysis_id: string;
+            /** @enum {unknown} */
+            status: "queued" | "analyzing" | "ready" | "failed" | "cancelled";
+            input?: {
+                url?: string;
+                intent?: string | null;
+            };
+            site_profile?: (Record<string, never> | null) & components["schemas"]["site-profile.schema"];
+            /** @description 摘要（完整计划走 GET /v1/plans/{id}） */
+            latest_plan?: {
+                plan_id?: string;
+                version?: number;
+                status?: string;
+            } | null;
+            error?: Record<string, never> | null;
+            /** Format: date-time */
+            created_at?: string;
+        };
+        PlanDetailResponse: {
+            plan_id: string;
+            analysis_id: string;
+            version: number;
+            /** @enum {unknown} */
+            status: "draft" | "validated" | "approved" | "frozen" | "superseded" | "rejected";
+            /** @enum {unknown} */
+            source: "draft" | "dry_run_fix" | "human_edit" | "runtime_replan";
+            supersedes?: number | null;
+            created_by?: string;
+            approved_by?: string | null;
+            /** Format: date-time */
+            approved_at?: string | null;
+            /** Format: date-time */
+            frozen_at?: string | null;
+            /** Format: date-time */
+            created_at?: string;
+            plan: components["schemas"]["crawl-plan.schema"];
+            /** @description 干跑摘要（checks/estimated_*\/sample_yield；结构见 dry_runs 表与 docs/05 §3.3） */
+            dry_run?: {
+                /** @enum {unknown} */
+                status?: "running" | "passed" | "failed";
+                checks?: {
+                    check_id?: string;
+                    /** @enum {unknown} */
+                    status?: "passed" | "failed" | "requires_human";
+                    detail?: string | null;
+                }[];
+                estimated_pages?: number | null;
+                estimated_duration_sec?: number | null;
+                estimated_llm_cost_micros?: number | null;
+                sample_yield?: {
+                    url?: string;
+                    markdown_chars?: number;
+                    quality?: number;
+                }[];
+            } | null;
+            /** @description 服务端白名单（P1 冻结 11 项，含 scope.include_patterns） */
+            editable_fields: ("scope.max_pages" | "scope.exclude_patterns" | "scope.include_patterns" | "scope.allowed_hosts" | "strategy.per_host.delay_ms" | "page_archetypes[*].fetch.mode" | "knowledge.knowledge_base_id" | "knowledge.kb_connection_id" | "knowledge.chunking" | "budget.max_llm_cost_micros" | "recrawl.enabled")[];
+            /** @description 修订摘要（完整 diff 走 GET /v1/plans/{id}/revisions） */
+            revisions?: {
+                version?: number;
+                source?: string;
+                /** Format: date-time */
+                created_at?: string;
+                note?: string | null;
+            }[];
+        };
+        EditPlanRequest: {
+            base_version: number;
+            note?: string;
+            edits: {
+                /** @enum {unknown} */
+                op: "set" | "add_exclude_pattern" | "remove_exclude_pattern" | "add_include_pattern" | "remove_include_pattern";
+                /** @description JSON Pointer；数组元素用 [n] 索引（如 /page_archetypes/0/fetch/mode、/scope/max_pages） */
+                path: string;
+                value?: unknown;
+            }[];
+        };
+        EditPlanResponse: {
+            plan_id: string;
+            version: number;
+            /** @enum {unknown} */
+            status: "draft" | "validated" | "approved" | "frozen" | "superseded" | "rejected";
+            requires_dry_run: boolean;
+            validation?: Record<string, never>;
+        };
+        RevisionItem: {
+            version: number;
+            /** @enum {unknown} */
+            source: "draft" | "dry_run_fix" | "human_edit" | "runtime_replan";
+            /** Format: date-time */
+            created_at: string;
+            note?: string | null;
+            /** @description dry-run-fix 轮次（1–2） */
+            round?: number | null;
+            changes?: {
+                path?: string;
+                old_value?: unknown;
+                new_value?: unknown;
+                reason?: string;
+            }[];
+            llm_invocation_id?: string | null;
+        };
         /**
          * SiteProfile
          * @description 站点画像契约（T-P1-00 冻结）。由 LLM site_profile 任务产出、服务端校验后落 site_profiles 表；CrawlPlan 的 scope/strategy 以此为依据。evidence[].id 供 sections[].evidence_ids[] 引用；所有结论必须带证据引用，无证据项进入 risks/unknowns。
@@ -672,27 +807,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /**
-                     * Format: uri
-                     * @description 入口 URL（http/https）
-                     */
-                    url: string;
-                    /** @description 用户意图；空则默认意图 */
-                    intent?: string;
-                    options?: {
-                        language_hints?: string[];
-                        max_pages?: number;
-                        /** @description 分析预算覆盖（默认 $0.10） */
-                        max_llm_cost_micros?: number;
-                        /** @description 目标知识库 */
-                        knowledge_base_id?: string;
-                        /** @description 外部 KB 适配器连接 */
-                        kb_connection_id?: string | null;
-                        /** @default false */
-                        auto_approve?: boolean;
-                    };
-                };
+                "application/json": components["schemas"]["CreateAnalysisRequest"];
             };
         };
         responses: {
@@ -704,17 +819,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        analysis_id: string;
-                        /** @enum {unknown} */
-                        status: "queued" | "analyzing" | "ready" | "failed" | "cancelled";
-                        /** Format: date-time */
-                        created_at: string;
-                        links: {
-                            self?: string;
-                            events?: string;
-                        };
-                    };
+                    "application/json": components["schemas"]["AnalysisCreatedResponse"];
                 };
             };
             400: components["responses"]["Error"];
@@ -739,25 +844,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        analysis_id: string;
-                        /** @enum {unknown} */
-                        status: "queued" | "analyzing" | "ready" | "failed" | "cancelled";
-                        input?: {
-                            url?: string;
-                            intent?: string | null;
-                        };
-                        site_profile?: (Record<string, never> | null) & components["schemas"]["site-profile.schema"];
-                        /** @description 摘要（完整计划走 GET /v1/plans/{id}） */
-                        latest_plan?: {
-                            plan_id?: string;
-                            version?: number;
-                            status?: string;
-                        } | null;
-                        error?: Record<string, never> | null;
-                        /** Format: date-time */
-                        created_at?: string;
-                    };
+                    "application/json": components["schemas"]["AnalysisDetailResponse"];
                 };
             };
             404: components["responses"]["Error"];
@@ -807,54 +894,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        plan_id: string;
-                        analysis_id: string;
-                        version: number;
-                        /** @enum {unknown} */
-                        status: "draft" | "validated" | "approved" | "frozen" | "superseded" | "rejected";
-                        /** @enum {unknown} */
-                        source: "draft" | "dry_run_fix" | "human_edit" | "runtime_replan";
-                        supersedes?: number | null;
-                        created_by?: string;
-                        approved_by?: string | null;
-                        /** Format: date-time */
-                        approved_at?: string | null;
-                        /** Format: date-time */
-                        frozen_at?: string | null;
-                        /** Format: date-time */
-                        created_at?: string;
-                        plan: components["schemas"]["crawl-plan.schema"];
-                        /** @description 干跑摘要（checks/estimated_*\/sample_yield；结构见 dry_runs 表与 docs/05 §3.3） */
-                        dry_run?: {
-                            /** @enum {unknown} */
-                            status?: "running" | "passed" | "failed";
-                            checks?: {
-                                check_id?: string;
-                                /** @enum {unknown} */
-                                status?: "passed" | "failed" | "requires_human";
-                                detail?: string | null;
-                            }[];
-                            estimated_pages?: number | null;
-                            estimated_duration_sec?: number | null;
-                            estimated_llm_cost_micros?: number | null;
-                            sample_yield?: {
-                                url?: string;
-                                markdown_chars?: number;
-                                quality?: number;
-                            }[];
-                        } | null;
-                        /** @description 服务端白名单（P1 冻结 11 项，含 scope.include_patterns） */
-                        editable_fields: ("scope.max_pages" | "scope.exclude_patterns" | "scope.include_patterns" | "scope.allowed_hosts" | "strategy.per_host.delay_ms" | "page_archetypes[*].fetch.mode" | "knowledge.knowledge_base_id" | "knowledge.kb_connection_id" | "knowledge.chunking" | "budget.max_llm_cost_micros" | "recrawl.enabled")[];
-                        /** @description 修订摘要（完整 diff 走 GET /v1/plans/{id}/revisions） */
-                        revisions?: {
-                            version?: number;
-                            source?: string;
-                            /** Format: date-time */
-                            created_at?: string;
-                            note?: string | null;
-                        }[];
-                    };
+                    "application/json": components["schemas"]["PlanDetailResponse"];
                 };
             };
             404: components["responses"]["Error"];
@@ -871,17 +911,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    base_version: number;
-                    note?: string;
-                    edits: {
-                        /** @enum {unknown} */
-                        op: "set" | "add_exclude_pattern" | "remove_exclude_pattern" | "add_include_pattern" | "remove_include_pattern";
-                        /** @description JSON Pointer；数组元素用 [n] 索引（如 /page_archetypes/0/fetch/mode、/scope/max_pages） */
-                        path: string;
-                        value?: unknown;
-                    }[];
-                };
+                "application/json": components["schemas"]["EditPlanRequest"];
             };
         };
         responses: {
@@ -891,14 +921,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        plan_id: string;
-                        version: number;
-                        /** @enum {unknown} */
-                        status: "draft" | "validated" | "approved" | "frozen" | "superseded" | "rejected";
-                        requires_dry_run: boolean;
-                        validation?: Record<string, never>;
-                    };
+                    "application/json": components["schemas"]["EditPlanResponse"];
                 };
             };
             400: components["responses"]["Error"];

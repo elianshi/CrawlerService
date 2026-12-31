@@ -10,8 +10,6 @@ import type { paths } from './generated/openapi'
 
 export type { CrawlPlan, SiteProfile }
 
-type Ok<T> = T extends { responses: infer R } ? (200 extends keyof R ? R[200] : never) : never
-
 /** GET /v1/analyses/{analysis_id} 响应（docs/05 §2.2）。 */
 export type AnalysisDetail = {
   analysis_id: string

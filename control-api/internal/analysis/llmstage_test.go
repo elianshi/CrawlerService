@@ -43,11 +43,6 @@ func newLLMTestOrch(t *testing.T, maxLLMCalls int) (*Orchestrator, *fakePool, *r
 	return o, fp, events, provider
 }
 
-// llmRoutes 返回 mirror.local 完整路由（ready 用例需要）。
-func setupReadyRoutes(o *Orchestrator) {
-	_ = o
-}
-
 func TestLLMStage_ProfileAndPlanInserts(t *testing.T) {
 	o, fp, events, provider := newLLMTestOrch(t, 10)
 	fp.row = &rowSeq{rows: []pgx.Row{

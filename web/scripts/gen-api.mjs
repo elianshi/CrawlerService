@@ -51,14 +51,14 @@ execFileSync(
       }
     }
     if (end === -1) break
-    // 连同前置的换行/缩进与后继逗号、以及紧邻的多余分号一起删
+    // 连同前置的换行/缩进与后继分隔符（逗号或分号）一起删；若删除后留下 `;;` 收敛为 `;`
     let start = index
     while (start > 0 && (text[start - 1] === ' ' || text[start - 1] === '\t')) start -= 1
     if (text[start - 1] === '\n') start -= 1
     let after = end
     while (after < text.length && (text[after] === ' ' || text[after] === '\t')) after += 1
-    if (text[after] === ',') after += 1
-    while (after + 1 < text.length && text[after + 1] === ';') after += 1
+    if (text[after] === ',' || text[after] === ';') after += 1
+    if (text[after] === ';') after += 1
     text = text.slice(0, start) + text.slice(after)
     index = text.indexOf('$defs: {')
   }

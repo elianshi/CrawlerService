@@ -684,7 +684,7 @@ export interface components {
             unknowns: {
                 question: string;
                 suggested_probe?: string | null;
-            }[];;
+            }[];
         };
     };
     responses: {

@@ -60,7 +60,8 @@ export async function listPlanRevisions(
 
 async function fixturePlan(planId: string): Promise<PlanDetailResponse> {
   const { fixturePlanDetail } = await import('../../tests/fixtures/plan-detail')
-  return { ...(fixturePlanDetail as PlanDetailResponse), plan_id: planId }
+  // fixture 用 `as const` 冻结字面量，这里放宽为可变结构（运行时是同一份数据）
+  return { ...(fixturePlanDetail as unknown as PlanDetailResponse), plan_id: planId }
 }
 
 function fixtureEdit(planId: string, body: EditPlanRequest): EditPlanResponse {

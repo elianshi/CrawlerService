@@ -3,7 +3,7 @@ import {
   presetAttributify,
   presetIcons,
   presetTypography,
-  presetWind3,
+  presetWind,
   transformerDirectives,
   transformerVariantGroup,
 } from 'unocss'
@@ -15,7 +15,7 @@ import {
  */
 export default defineConfig({
   presets: [
-    presetWind3({
+    presetWind({
       dark: {
         dark: '[data-theme="dark"]',
         light: '[data-theme="light"]',

@@ -13,8 +13,8 @@ from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv6Address
 
 import dns.exception
-import dns.resolver
 import dns.rdatatype
+import dns.resolver
 
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.iprules import is_forbidden, is_local_name
@@ -38,12 +38,11 @@ class TtlCache:
     def __init__(self) -> None:
         self._store: dict[str, tuple[float, Resolution]] = {}
 
-    def get(self, host: str, ttl_s: int, negative_ttl_s: int) -> Resolution | None:
+    def get(self, host: str) -> Resolution | None:
         entry = self._store.get(host)
         if entry is None:
             return None
         expires_at, res = entry
-        ttl = ttl_s if res.ips else negative_ttl_s
         if time.time() >= expires_at:
             del self._store[host]
             return None
@@ -65,7 +64,11 @@ def _default_resolver_fn(host: str, timeout_s: float) -> list[IPv4Address | IPv6
         except (dns.exception.DNSException, OSError):
             continue
         for rdata in answers:
-            ips.append(rdata.address if isinstance(rdata.address, IPv4Address | IPv6Address) else IPv4Address(str(rdata.address)))
+            ips.append(
+                rdata.address
+                if isinstance(rdata.address, IPv4Address | IPv6Address)
+                else IPv4Address(str(rdata.address))
+            )
     # 去重保序
     seen: set[IPv4Address | IPv6Address] = set()
     ordered: list[IPv4Address | IPv6Address] = []
@@ -96,7 +99,7 @@ class GuardResolver:
 
     def resolve(self, host: str) -> Resolution:
         """解析并分类；返回全部记录（调用方固定使用）。拒绝逻辑在 ``check``。"""
-        cached = self._cache.get(host, self.cache_ttl_s, self.negative_ttl_s)
+        cached = self._cache.get(host)
         if cached is not None:
             return Resolution(host, cached.ips, cached=True, resolved_at=cached.resolved_at)
 

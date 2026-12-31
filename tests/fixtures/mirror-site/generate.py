@@ -85,12 +85,19 @@ def generate_site(site: dict) -> None:
     if site["llms_txt"]["present"]:
         (root / "llms.txt").write_text(llms_txt(site), encoding="utf-8")
     # 核心与越界页面骨架
+    def html_path(rel: str) -> Path:
+        # /blog/ → blog/index.html；/docs/x → docs/x.html（无扩展名时）
+        rel = rel.rstrip("/")
+        if not rel:
+            return root / "index.html"
+        last = rel.rsplit("/", 1)[-1]
+        return root / rel if "." in last else root / (rel + ".html")
+
     for u in site["urls"]["core"]:
         rel = u.lstrip("/").split("?")[0]
         if not rel:
             continue
-        last = rel.rsplit("/", 1)[-1]
-        path = root / rel if "." in last else root / (rel + ".html")
+        path = html_path(rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         title = rel.rsplit("/", 1)[-1].replace("-", " ").title()
         path.write_text(
@@ -103,8 +110,7 @@ def generate_site(site: dict) -> None:
         rel = u.lstrip("/").split("?")[0]
         if not rel:
             continue
-        last = rel.rsplit("/", 1)[-1]
-        path = root / rel if "." in last else root / (rel + ".html")
+        path = html_path(rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         title = rel.rsplit("/", 1)[-1].replace("-", " ").title() or "Page"
         path.write_text(page(title, "<p>越界示例页。</p>"), encoding="utf-8")

@@ -8,22 +8,23 @@ from __future__ import annotations
 
 import threading
 from collections import defaultdict
-from collections.abc import Mapping
+
+LabelKey = tuple[tuple[str, str], ...]
 
 
 class Counter:
     def __init__(self, name: str, help_text: str = "") -> None:
         self.name = name
         self.help_text = help_text
-        self._values: dict[tuple[str, ...], int] = defaultdict(int)
+        self._values: dict[LabelKey, int] = defaultdict(int)
         self._lock = threading.Lock()
 
     def add(self, value: int = 1, **labels: str) -> None:
-        key = tuple(sorted(labels.items()))
+        key: LabelKey = tuple(sorted(labels.items()))
         with self._lock:
             self._values[key] += value
 
-    def snapshot(self) -> dict[tuple[str, ...], int]:
+    def snapshot(self) -> dict[LabelKey, int]:
         with self._lock:
             return dict(self._values)
 
@@ -32,15 +33,15 @@ class Histogram:
     def __init__(self, name: str, help_text: str = "") -> None:
         self.name = name
         self.help_text = help_text
-        self._values: dict[tuple[str, ...], list[float]] = defaultdict(list)
+        self._values: dict[LabelKey, list[float]] = defaultdict(list)
         self._lock = threading.Lock()
 
     def observe(self, value: float, **labels: str) -> None:
-        key = tuple(sorted(labels.items()))
+        key: LabelKey = tuple(sorted(labels.items()))
         with self._lock:
             self._values[key].append(value)
 
-    def snapshot(self) -> dict[tuple[str, ...], list[float]]:
+    def snapshot(self) -> dict[LabelKey, list[float]]:
         with self._lock:
             return {k: list(v) for k, v in self._values.items()}
 
@@ -63,17 +64,20 @@ class Registry:
                 self._histograms[name] = Histogram(name, help_text)
             return self._histograms[name]
 
-    def render(self) -> dict[str, Mapping[tuple[tuple[str, str], ...], object]]:
-        """JSON 友好的全量快照（key 为 label 元组）。"""
+    def render(self) -> dict[str, object]:
+        """JSON 友好的全量快照（key 为 label 元组的字符串化）。"""
         out: dict[str, object] = {}
         for name, c in self._counters.items():
-            out[f"counter:{name}"] = {k: v for k, v in c.snapshot().items()}
+            out[f"counter:{name}"] = {
+                "|".join(f"{k}={v}" for k, v in key): val for key, val in c.snapshot().items()
+            }
         for name, h in self._histograms.items():
             stats: dict[str, object] = {}
-            for k, values in h.snapshot().items():
+            for key, values in h.snapshot().items():
                 ordered = sorted(values)
                 n = len(ordered)
-                stats[k] = {
+                label = "|".join(f"{k}={v}" for k, v in key) or "_default"
+                stats[label] = {
                     "count": n,
                     "sum": sum(ordered),
                     "p50": ordered[n // 2] if n else None,

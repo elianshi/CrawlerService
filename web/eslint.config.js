@@ -42,7 +42,10 @@ export default [
       'vue/prefer-template': 'error',
       'vue/block-order': ['error', { order: ['script', 'template', 'style'] }],
       'vue/component-name-in-template-casing': ['error', 'PascalCase'],
-      'vue/define-macros-order': ['error', { order: ['defineOptions', 'defineProps', 'defineEmits'] }],
+      'vue/define-macros-order': [
+        'error',
+        { order: ['defineOptions', 'defineProps', 'defineEmits'] },
+      ],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       eqeqeq: ['error', 'smart'],
       'no-console': ['warn', { allow: ['warn', 'error'] }],
@@ -57,5 +60,6 @@ export default [
       'no-console': 'off',
     },
   },
-  ...prettier(),
+  // @vue/eslint-config-prettier v10 导出的是对象配置（plugins/rules），不是函数
+  prettier,
 ]

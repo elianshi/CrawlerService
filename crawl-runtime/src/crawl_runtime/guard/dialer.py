@@ -18,16 +18,16 @@ from collections.abc import Iterable
 import httpcore
 from httpcore._backends.asyncio import AsyncNetworkBackend as AsyncioBackend
 
-SOCKET_OPTION = typing.Tuple[int, int, int | bytes]
+SOCKET_OPTION = tuple[int, int, int | bytes]
 
 
-class PinnedNetworkBackend(AsyncioBackend):
+class PinnedNetworkBackend(AsyncioBackend):  # type: ignore[misc]
     """把 origin host 替换为已批准 IP 后连接；其余委托 asyncio backend。"""
 
     def __init__(self, pins: dict[str, str], fallback: AsyncioBackend | None = None) -> None:
         # pins: 规范化 host（小写）→ 已批准 IP 字面量
         self._pins = {h.lower(): ip for h, ip in pins.items()}
-        self._fallback = fallback or AsyncioBackend()
+        self._fallback: AsyncioBackend = fallback or AsyncioBackend()
         self.connect_calls: list[tuple[str, int]] = []  # 测试断言：实际连接目标
 
     async def connect_tcp(
@@ -42,9 +42,10 @@ class PinnedNetworkBackend(AsyncioBackend):
         pinned = self._pins.get(host.lower())
         if pinned is not None:
             host = pinned
-        return await self._fallback.connect_tcp(
+        stream: httpcore.AsyncNetworkStream = await self._fallback.connect_tcp(
             host, port, timeout=timeout, local_address=local_address, socket_options=socket_options
         )
+        return stream
 
 
 def make_pinned_backend(pins: dict[str, str]) -> PinnedNetworkBackend:

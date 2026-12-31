@@ -10,36 +10,36 @@ import ipaddress
 from ipaddress import IPv4Address, IPv6Address
 
 # IPv4 禁止网段（docs/06 §2.1）
+_FORBIDDEN_V4_CIDRS: tuple[str, ...] = (
+    "0.0.0.0/8",
+    "10.0.0.0/8",
+    "100.64.0.0/10",
+    "127.0.0.0/8",
+    "169.254.0.0/16",  # 含云元数据 169.254.169.254
+    "172.16.0.0/12",
+    "192.0.0.0/24",
+    "192.0.2.0/24",
+    "192.168.0.0/16",
+    "198.18.0.0/15",
+    "198.51.100.0/24",
+    "203.0.113.0/24",
+    "224.0.0.0/4",  # 组播
+    "240.0.0.0/4",  # 保留（含 255.255.255.255）
+)
 FORBIDDEN_V4_NETS: tuple[ipaddress.IPv4Network, ...] = tuple(
-    ipaddress.ip_network(cidr)
-    for cidr in (
-        "0.0.0.0/8",
-        "10.0.0.0/8",
-        "100.64.0.0/10",
-        "127.0.0.0/8",
-        "169.254.0.0/16",  # 含云元数据 169.254.169.254
-        "172.16.0.0/12",
-        "192.0.0.0/24",
-        "192.0.2.0/24",
-        "192.168.0.0/16",
-        "198.18.0.0/15",
-        "198.51.100.0/24",
-        "203.0.113.0/24",
-        "224.0.0.0/4",  # 组播
-        "240.0.0.0/4",  # 保留（含 255.255.255.255）
-    )
+    ipaddress.IPv4Network(cidr) for cidr in _FORBIDDEN_V4_CIDRS
 )
 
 # IPv6 禁止网段
+_FORBIDDEN_V6_CIDRS: tuple[str, ...] = (
+    "::/128",
+    "::1/128",
+    "fc00::/7",  # ULA
+    "fe80::/10",  # 链路本地
+    "ff00::/8",  # 组播
+)
 FORBIDDEN_V6_NETS: tuple[ipaddress.IPv6Network, ...] = tuple(
-    ipaddress.ip_network(cidr)
-    for cidr in (
-        "::/128",
-        "::1/128",
-        "fc00::/7",  # ULA
-        "fe80::/10",  # 链路本地
-        "ff00::/8",  # 组播
-    )
+    ipaddress.IPv6Network(cidr) for cidr in _FORBIDDEN_V6_CIDRS
 )
 
 # 本地名（步骤 2：明显本地/内网名，语法层直接拒绝，不查 DNS）
@@ -87,9 +87,7 @@ def is_local_name(host: str) -> bool:
         return True
     if any(h.endswith(sfx) for sfx in LOCAL_NAME_SUFFIXES):
         return True
-    if any(h.startswith(pfx) for pfx in LOCAL_NAME_PREFIXES):
-        return True
-    return False
+    return any(h.startswith(pfx) for pfx in LOCAL_NAME_PREFIXES)
 
 
 def classify(ip: IPv4Address | IPv6Address) -> str:

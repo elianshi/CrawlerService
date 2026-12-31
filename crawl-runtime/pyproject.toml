@@ -64,7 +64,7 @@ mypy_path = "src"
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["trafilatura.*", "typer.*", "playwright.*", "dns.*"]
+module = ["trafilatura.*", "typer.*", "playwright.*", "dns.*", "httpcore._backends.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

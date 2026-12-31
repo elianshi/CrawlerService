@@ -35,14 +35,20 @@ def test_resolver_ip_literal_no_dns() -> None:
 
 
 def test_resolver_dns_records() -> None:
-    resolver = MockResolverBuilder().add("example.com", "93.184.216.34", "93.184.216.35").build()
+    resolver = (
+        MockResolverBuilder()
+        .add("example.com", "93.184.216.34", "93.184.216.35")
+        .build()
+    )
     res = resolver.resolve("example.com")
     assert [str(ip) for ip in res.ips] == ["93.184.216.34", "93.184.216.35"]
     assert resolver.resolve_calls == 1
 
 
 def test_resolver_ttl_cache() -> None:
-    resolver = MockResolverBuilder().add("example.com", "93.184.216.34").build(cache_ttl_s=300)
+    resolver = (
+        MockResolverBuilder().add("example.com", "93.184.216.34").build(cache_ttl_s=300)
+    )
     resolver.resolve("example.com")
     resolver.resolve("example.com")
     assert resolver.resolve_calls == 1
@@ -51,7 +57,11 @@ def test_resolver_ttl_cache() -> None:
 
 def test_resolver_mixed_records_rejected() -> None:
     """任一记录命中禁止网段 → 整体拒绝（DNS 全记录分类）。"""
-    resolver = MockResolverBuilder().add("mixed.example.com", "93.184.216.34", "127.0.0.1").build()
+    resolver = (
+        MockResolverBuilder()
+        .add("mixed.example.com", "93.184.216.34", "127.0.0.1")
+        .build()
+    )
     settings = make_settings()
     guard = UrlGuard(settings, resolver=resolver)
     with pytest.raises(GuardError) as exc:
@@ -69,7 +79,9 @@ def test_resolver_private_only_rejected() -> None:
 
 def test_resolver_dns_failure_connection_error() -> None:
     resolver = MockResolverBuilder().fail("down.example.com").build()
-    guard = UrlGuard(make_settings(guard_test_allowlist="down.example.com:80"), resolver=resolver)
+    guard = UrlGuard(
+        make_settings(guard_test_allowlist="down.example.com:80"), resolver=resolver
+    )
     # 白名单分支：DNS 失败 → connection_error
     with pytest.raises(GuardError) as exc:
         guard.check("http://down.example.com/x")
@@ -78,7 +90,9 @@ def test_resolver_dns_failure_connection_error() -> None:
 
 def test_resolver_negative_cache() -> None:
     """失败结果缓存：TTL 内不再调用 resolver_fn（负缓存）。"""
-    resolver = GuardResolver(resolver_fn=_always_empty, cache_ttl_s=300, negative_ttl_s=300)
+    resolver = GuardResolver(
+        resolver_fn=_always_empty, cache_ttl_s=300, negative_ttl_s=300
+    )
     with pytest.raises(GuardError):
         resolver.resolve("empty.example.com")
     # 失败结果被缓存：TTL 内再次 resolve 命中负缓存（不再调 resolver_fn）

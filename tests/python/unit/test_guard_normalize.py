@@ -48,7 +48,9 @@ def test_normalize_rejects_empty_host() -> None:
 
 def test_normalize_rejects_too_long() -> None:
     with pytest.raises(GuardError) as exc:
-        normalize_url("http://example.com/" + "a" * 3000, max_length=100, allow_ports=[80, 443])
+        normalize_url(
+            "http://example.com/" + "a" * 3000, max_length=100, allow_ports=[80, 443]
+        )
     assert exc.value.reason == GuardReason.INVALID_URL
 
 

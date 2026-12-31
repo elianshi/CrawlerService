@@ -70,19 +70,32 @@ def test_auth_required(client: TestClient) -> None:
 
 
 def test_fetch_endpoint() -> None:
-    site = MirrorSite({"/page": (200, "text/html", {}, b"<html><body><p>hi</p></body></html>")}).start()
+    site = MirrorSite(
+        {"/page": (200, "text/html", {}, b"<html><body><p>hi</p></body></html>")}
+    ).start()
     try:
         s = make_settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
         guard = UrlGuard(s)
         robots = RobotsPolicy(guard, s)
         registry = ProviderRegistry(guard, s)
         orch = FetchOrchestrator(guard, robots, registry)
-        svc = Services(settings=s, guard=guard, robots=robots, registry=registry,
-                       orchestrator=orch, redis=None, ratelimiter=None)
+        svc = Services(
+            settings=s,
+            guard=guard,
+            robots=robots,
+            registry=registry,
+            orchestrator=orch,
+            redis=None,
+            ratelimiter=None,
+        )
         with TestClient(create_app(s, services=svc)) as c:
             r = c.post(
                 "/internal/v1/fetch",
-                json={"url": site.url("/page"), "mode": "http", "respect_robots": False},
+                json={
+                    "url": site.url("/page"),
+                    "mode": "http",
+                    "respect_robots": False,
+                },
             )
             assert r.status_code == 200
             body = r.json()
@@ -93,15 +106,21 @@ def test_fetch_endpoint() -> None:
 
 
 def test_fetch_endpoint_guard_rejected(client: TestClient) -> None:
-    r = client.post("/internal/v1/fetch", json={"url": "http://127.0.0.1/x", "mode": "http"})
+    r = client.post(
+        "/internal/v1/fetch", json={"url": "http://127.0.0.1/x", "mode": "http"}
+    )
     assert r.status_code == 400
     body = r.json()
     assert body["detail"]["error"]["code"] == "url_blocked_private_address"
 
 
 def test_extract_endpoint(client: TestClient) -> None:
-    html = """<html><head><title>t</title></head><body><article><h1>标题</h1>
-    <p>""" + "正文内容。" * 40 + """</p></article></body></html>"""
+    html = (
+        """<html><head><title>t</title></head><body><article><h1>标题</h1>
+    <p>"""
+        + "正文内容。" * 40
+        + """</p></article></body></html>"""
+    )
     r = client.post(
         "/internal/v1/extract",
         json={"url": "https://example.com/a", "html": html, "engine": "trafilatura"},
@@ -122,8 +141,12 @@ def test_extract_endpoint_unknown_engine(client: TestClient) -> None:
 
 
 def test_validate_selectors_endpoint(client: TestClient) -> None:
-    html = """<html><body><nav><a href="/a">a</a><a href="/b">b</a></nav>
-    <main><p>""" + "正文。" * 30 + """</p></main></body></html>"""
+    html = (
+        """<html><body><nav><a href="/a">a</a><a href="/b">b</a></nav>
+    <main><p>"""
+        + "正文。" * 30
+        + """</p></main></body></html>"""
+    )
     r = client.post(
         "/internal/v1/validate-selectors",
         json={

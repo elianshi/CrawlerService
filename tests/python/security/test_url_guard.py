@@ -40,7 +40,12 @@ def guard() -> UrlGuard:
 
 
 def test_cases_file_exists() -> None:
-    path = pathlib.Path(__file__).parents[3] / "contracts" / "security" / "url-guard-cases.json"
+    path = (
+        pathlib.Path(__file__).parents[3]
+        / "contracts"
+        / "security"
+        / "url-guard-cases.json"
+    )
     assert path.exists(), "contracts/security/url-guard-cases.json 缺失"
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["spec_version"] == "1.0"
@@ -51,7 +56,9 @@ def test_cases_file_exists() -> None:
 def test_guard_case(guard: UrlGuard, case: dict[str, object]) -> None:
     case_id = str(case["id"])
     if case_id in _HTTP_DEPENDENT:
-        pytest.skip(f"{case_id} 依赖 HTTP 行为（test_fetch_http / test_fetch_redirects 验证）")
+        pytest.skip(
+            f"{case_id} 依赖 HTTP 行为（test_fetch_http / test_fetch_redirects 验证）"
+        )
     url = str(case["url"])
     expect = str(case["expect"])
     reason_code = case.get("reason_code")

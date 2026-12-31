@@ -116,7 +116,12 @@ def test_robots_007_009_4xx_5xx_unreachable() -> None:
 
 
 def _check_with_robots(
-    policy: RobotsPolicy, settings: Settings, site: MirrorSite, path: str, *, robots_status: int
+    policy: RobotsPolicy,
+    settings: Settings,
+    site: MirrorSite,
+    path: str,
+    *,
+    robots_status: int,
 ) -> object:
     """替换 robots.txt 响应状态（404/500 用例）。"""
     from crawl_runtime.robots.policy import RobotsVerdict
@@ -172,7 +177,9 @@ def test_robots_010_redirect_ge5_unavailable() -> None:
 
 def test_robots_011_cache_24h() -> None:
     """缓存：24h 内复用；命中不重复请求（访问日志计数）。"""
-    site = MirrorSite({"/robots.txt": (200, "text/plain", {}, b"User-agent: *\nDisallow: /no/\n")}).start()
+    site = MirrorSite(
+        {"/robots.txt": (200, "text/plain", {}, b"User-agent: *\nDisallow: /no/\n")}
+    ).start()
     try:
         settings = make_settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
         policy = RobotsPolicy(UrlGuard(settings), settings)
@@ -222,7 +229,9 @@ def test_robots_015_disallowed_from_sitemap_not_fetched() -> None:
         from crawl_runtime.fetch.registry import ProviderRegistry
 
         guard = UrlGuard(settings)
-        orch = FetchOrchestrator(guard, RobotsPolicy(guard, settings), ProviderRegistry(guard, settings))
+        orch = FetchOrchestrator(
+            guard, RobotsPolicy(guard, settings), ProviderRegistry(guard, settings)
+        )
         result = asyncio_run(orch.fetch(FetchRequest(url=site.url("/no/page"))))
         assert result.outcome == Outcome.SKIPPED
         assert result.error_code == "robots_disallowed"

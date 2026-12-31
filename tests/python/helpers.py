@@ -155,7 +155,9 @@ class MirrorSite:
     访问日志按实例隔离（每站独立 handler 子类与 log 列表）。
     """
 
-    def __init__(self, routes: dict[str, tuple[int, str, dict[str, str], bytes]] | None = None) -> None:
+    def __init__(
+        self, routes: dict[str, tuple[int, str, dict[str, str], bytes]] | None = None
+    ) -> None:
         self.routes = routes or {}
         self._access_log: list[tuple[str, str]] = []
         handler = type(

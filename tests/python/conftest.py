@@ -12,7 +12,12 @@ from crawl_runtime.guard.guard import UrlGuard
 from crawl_runtime.guard.resolver import GuardResolver
 from crawl_runtime.robots.policy import RobotsPolicy
 
-CASES_PATH = pathlib.Path(__file__).parents[2] / "contracts" / "security" / "url-guard-cases.json"
+CASES_PATH = (
+    pathlib.Path(__file__).parents[2]
+    / "contracts"
+    / "security"
+    / "url-guard-cases.json"
+)
 
 
 def make_settings(**overrides: object) -> Settings:
@@ -54,7 +59,9 @@ def registry(guard: UrlGuard, settings: Settings) -> ProviderRegistry:
 
 
 @pytest.fixture
-def orchestrator(guard: UrlGuard, robots: RobotsPolicy, registry: ProviderRegistry) -> FetchOrchestrator:
+def orchestrator(
+    guard: UrlGuard, robots: RobotsPolicy, registry: ProviderRegistry
+) -> FetchOrchestrator:
     return FetchOrchestrator(guard, robots, registry)
 
 

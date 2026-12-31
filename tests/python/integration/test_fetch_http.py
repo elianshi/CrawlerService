@@ -23,7 +23,9 @@ def _settings(**kw: object) -> Settings:
 
 
 def test_fetch_success_plain() -> None:
-    site = MirrorSite({"/page": (200, "text/html", {}, b"<html><body><p>hello</p></body></html>")}).start()
+    site = MirrorSite(
+        {"/page": (200, "text/html", {}, b"<html><body><p>hello</p></body></html>")}
+    ).start()
     try:
         s = _settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
         guard = UrlGuard(s)
@@ -131,7 +133,9 @@ def test_fetch_decompressed_too_large() -> None:
         s = _settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
         guard = UrlGuard(s)
         provider = HttpFetchProvider(guard)
-        req = FetchRequest(url=site.url("/big.gz"), limits=Limits(max_decompressed_bytes=1024 * 1024))
+        req = FetchRequest(
+            url=site.url("/big.gz"), limits=Limits(max_decompressed_bytes=1024 * 1024)
+        )
         result = provider_fetch(provider, req)
         assert result.outcome == Outcome.PERMANENT_ERROR
         assert result.error_code == "decompressed_too_large"
@@ -185,7 +189,9 @@ def test_fetch_encoding_detection() -> None:
 
 
 def test_fetch_403_status_passthrough() -> None:
-    site = MirrorSite({"/forbidden": (403, "text/html", {}, b"<html>denied</html>")}).start()
+    site = MirrorSite(
+        {"/forbidden": (403, "text/html", {}, b"<html>denied</html>")}
+    ).start()
     try:
         s = _settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
         guard = UrlGuard(s)
@@ -244,10 +250,12 @@ def test_httpx_uses_pinned_client() -> None:
         guard = UrlGuard(s)
         verdict = guard.check(site.url("/page"))
         client = guard.client_for(verdict, follow_redirects=False)
+
         async def _get() -> str:
             async with client:
                 r = await client.get(site.url("/page"))
                 return r.text
+
         text = __import__("asyncio").get_event_loop().run_until_complete(_get())
         assert text == "pinned"
     finally:

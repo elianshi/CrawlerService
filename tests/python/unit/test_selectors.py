@@ -9,14 +9,18 @@ from crawl_runtime.extract.selectors import (
     select_first_text,
 )
 
-NAV_HTML = """<html>
+NAV_HTML = (
+    """<html>
 <head><title>t</title></head>
 <body>
 <nav id="nav"><a href="/a">首页</a> <a href="/b">文档</a> <a href="/c">博客</a></nav>
-<main><h1>标题</h1><p>""" + "正文内容。" * 20 + """</p></main>
+<main><h1>标题</h1><p>"""
+    + "正文内容。" * 20
+    + """</p></main>
 <footer><p>版权信息</p></footer>
 </body>
 </html>"""
+)
 
 
 def test_select_content_html() -> None:
@@ -74,8 +78,12 @@ def test_classify_matches_missing_selector() -> None:
 
 
 def test_classify_matches_content_heuristic() -> None:
-    html = """<html><body><div class="header">站点头部</div>
-    <div class="content"><p>""" + "正文。" * 30 + """</p></div></body></html>"""
+    html = (
+        """<html><body><div class="header">站点头部</div>
+    <div class="content"><p>"""
+        + "正文。" * 30
+        + """</p></div></body></html>"""
+    )
     m = classify_matches(html, ".content")
     assert m.matched == 1
     assert m.is_content is True

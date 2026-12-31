@@ -8,6 +8,7 @@
     python tests/fixtures/mirror-site/generate.py          # 生成 + 校验
     python tests/fixtures/mirror-site/generate.py --check  # 只校验不生成（CI 用）
 """
+
 from __future__ import annotations
 
 import argparse
@@ -84,6 +85,7 @@ def generate_site(site: dict) -> None:
         (root / "sitemap.xml").write_text(sitemap(site), encoding="utf-8")
     if site["llms_txt"]["present"]:
         (root / "llms.txt").write_text(llms_txt(site), encoding="utf-8")
+
     # 核心与越界页面骨架
     def html_path(rel: str) -> Path:
         # /blog/ → blog/index.html；/docs/x → docs/x.html（无扩展名时）
@@ -101,7 +103,11 @@ def generate_site(site: dict) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         title = rel.rsplit("/", 1)[-1].replace("-", " ").title()
         path.write_text(
-            page(title, f"<p>示例正文：{title}。</p>", nav=f'<a href="/">Home</a> / <a href="{u}">{title}</a>'),
+            page(
+                title,
+                f"<p>示例正文：{title}。</p>",
+                nav=f'<a href="/">Home</a> / <a href="{u}">{title}</a>',
+            ),
             encoding="utf-8",
         )
     for u in site["urls"]["out_of_scope"]:
@@ -132,9 +138,13 @@ def validate(manifest: dict) -> list[str]:
         core = site["urls"]["core"]
         oos = site["urls"]["out_of_scope"]
         if len(core) < 10:
-            errors.append(f"{site['id']}: 核心栏目 {len(core)} 条 < 10（骨架阶段；验收期需 ≥50）")
+            errors.append(
+                f"{site['id']}: 核心栏目 {len(core)} 条 < 10（骨架阶段；验收期需 ≥50）"
+            )
         if len(oos) < 10:
-            errors.append(f"{site['id']}: 越界 {len(oos)} 条 < 10（骨架阶段；验收期需 ≥30）")
+            errors.append(
+                f"{site['id']}: 越界 {len(oos)} 条 < 10（骨架阶段；验收期需 ≥30）"
+            )
         if not core or not oos:
             errors.append(f"{site['id']}: core/oos 为空")
     adv = manifest.get("adversarial", {})
@@ -168,8 +178,13 @@ def main() -> int:
             print(f"  - {e}")
         return 1
     n_sites = len(manifest["sites"])
-    n_urls = sum(len(s["urls"]["core"]) + len(s["urls"]["out_of_scope"]) for s in manifest["sites"])
-    print(f"mirror-site 夹具 OK：{n_sites} 站点，{n_urls} 标注 URL，{len(manifest.get('adversarial', {}).get('pages', []))} 对抗页")
+    n_urls = sum(
+        len(s["urls"]["core"]) + len(s["urls"]["out_of_scope"])
+        for s in manifest["sites"]
+    )
+    print(
+        f"mirror-site 夹具 OK：{n_sites} 站点，{n_urls} 标注 URL，{len(manifest.get('adversarial', {}).get('pages', []))} 对抗页"
+    )
     return 0
 
 

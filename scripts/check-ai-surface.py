@@ -6,6 +6,7 @@
 
 用法：python scripts/check-ai-surface.py
 """
+
 from __future__ import annotations
 
 import json
@@ -18,12 +19,30 @@ SURFACE = ROOT / "specs" / "ai-surface.json"
 TOOLS = ROOT / "specs" / "mcp" / "tools.json"
 
 TOOL_REQUIRED = [
-    "name", "title", "description", "service", "contract_version",
-    "side_effects", "idempotent", "async", "required_scopes",
-    "error_codes", "skill_ids", "input_schema", "output_schema",
+    "name",
+    "title",
+    "description",
+    "service",
+    "contract_version",
+    "side_effects",
+    "idempotent",
+    "async",
+    "required_scopes",
+    "error_codes",
+    "skill_ids",
+    "input_schema",
+    "output_schema",
 ]
 SKILL_FM_REQUIRED = ["name", "description", "version", "service", "risk_level", "tools"]
-SKILL_SECTIONS = ["## 适用场景", "## 前置条件", "## 步骤", "## 人工确认点", "## 输出", "## 失败处理", "## 变更记录"]
+SKILL_SECTIONS = [
+    "## 适用场景",
+    "## 前置条件",
+    "## 步骤",
+    "## 人工确认点",
+    "## 输出",
+    "## 失败处理",
+    "## 变更记录",
+]
 SIDE_EFFECTS = {"read", "write", "destructive"}
 
 errors: list[str] = []
@@ -77,7 +96,9 @@ def main() -> int:
         return report()
 
     services = {s.get("id"): s for s in surface.get("services", []) if s.get("id")}
-    servers = {s.get("name"): s for s in surface.get("mcp_servers", []) if s.get("name")}
+    servers = {
+        s.get("name"): s for s in surface.get("mcp_servers", []) if s.get("name")
+    }
     skills = {s.get("id"): s for s in surface.get("skills", []) if s.get("id")}
     tools: dict[str, dict] = {}
     for tool in tools_doc.get("tools", []):
@@ -97,12 +118,19 @@ def main() -> int:
         if not re.fullmatch(r"[a-z][a-z0-9_]+", name):
             err(f"tools.json: 工具名 {name} 不是 snake_case")
         if tool.get("side_effects") not in SIDE_EFFECTS:
-            err(f"tools.json: 工具 {name} side_effects 非法: {tool.get('side_effects')}")
-        if not isinstance(tool.get("idempotent"), bool) or not isinstance(tool.get("async"), bool):
+            err(
+                f"tools.json: 工具 {name} side_effects 非法: {tool.get('side_effects')}"
+            )
+        if not isinstance(tool.get("idempotent"), bool) or not isinstance(
+            tool.get("async"), bool
+        ):
             err(f"tools.json: 工具 {name} 的 idempotent/async 必须为布尔值")
         if not re.fullmatch(r"\d+\.\d+", str(tool.get("contract_version", ""))):
             err(f"tools.json: 工具 {name} contract_version 需为 major.minor")
-        if not isinstance(tool.get("required_scopes"), list) or not tool["required_scopes"]:
+        if (
+            not isinstance(tool.get("required_scopes"), list)
+            or not tool["required_scopes"]
+        ):
             err(f"tools.json: 工具 {name} required_scopes 需为非空数组")
         if not isinstance(tool.get("error_codes"), list):
             err(f"tools.json: 工具 {name} error_codes 需为数组")
@@ -110,7 +138,9 @@ def main() -> int:
         check_schema(tool.get("output_schema"), f"tools.json:{name}.output_schema")
         svc = tool.get("service")
         if svc not in services:
-            err(f"tools.json: 工具 {name} 的 service 未在 ai-surface.json.services 中定义: {svc}")
+            err(
+                f"tools.json: 工具 {name} 的 service 未在 ai-surface.json.services 中定义: {svc}"
+            )
 
     # 2) 服务 ↔ MCP Server ↔ 工具
     for server_name, server in servers.items():
@@ -125,22 +155,32 @@ def main() -> int:
             err(f"ai-surface.json: mcp_server {server_name} 的 tools 有重复")
         for tool_name in server_tools:
             if tool_name not in tools:
-                err(f"ai-surface.json: mcp_server {server_name} 引用了不存在的工具 {tool_name}")
+                err(
+                    f"ai-surface.json: mcp_server {server_name} 引用了不存在的工具 {tool_name}"
+                )
             elif tools[tool_name].get("service") != svc:
-                err(f"ai-surface.json: 工具 {tool_name} 属于 {tools[tool_name].get('service')}，却被注册在 {server_name}({svc})")
+                err(
+                    f"ai-surface.json: 工具 {tool_name} 属于 {tools[tool_name].get('service')}，却被注册在 {server_name}({svc})"
+                )
         expected = {n for n, t in tools.items() if t.get("service") == svc}
         if expected != set(server_tools):
-            err(f"ai-surface.json: mcp_server {server_name} 的 tools 与 tools.json 中该服务工具不一致；缺 {sorted(expected - set(server_tools))} 多 {sorted(set(server_tools) - expected)}")
+            err(
+                f"ai-surface.json: mcp_server {server_name} 的 tools 与 tools.json 中该服务工具不一致；缺 {sorted(expected - set(server_tools))} 多 {sorted(set(server_tools) - expected)}"
+            )
 
     for svc_id, svc in services.items():
         server_name = svc.get("mcp_server")
         if server_name is None:
             if not svc.get("mcp_exemption"):
-                err(f"ai-surface.json: 服务 {svc_id} 无 mcp_server 时必须提供 mcp_exemption 理由")
+                err(
+                    f"ai-surface.json: 服务 {svc_id} 无 mcp_server 时必须提供 mcp_exemption 理由"
+                )
         elif server_name not in servers:
             err(f"ai-surface.json: 服务 {svc_id} 的 mcp_server 未定义: {server_name}")
         elif servers[server_name].get("service") != svc_id:
-            err(f"ai-surface.json: 服务 {svc_id} 的 mcp_server {server_name} 归属不一致")
+            err(
+                f"ai-surface.json: 服务 {svc_id} 的 mcp_server {server_name} 归属不一致"
+            )
         for contract in svc.get("contracts", []):
             if not (ROOT / contract).exists():
                 err(f"ai-surface.json: 服务 {svc_id} 的合同文件不存在: {contract}")
@@ -166,13 +206,17 @@ def main() -> int:
         if fm.get("service") != skill.get("service"):
             err(f"{rel}: frontmatter.service 与 ai-surface.json 不一致")
         if skill.get("service") not in services:
-            err(f"ai-surface.json: Skill {skill_id} 的 service 未定义: {skill.get('service')}")
+            err(
+                f"ai-surface.json: Skill {skill_id} 的 service 未定义: {skill.get('service')}"
+            )
         if not re.fullmatch(r"\d+\.\d+\.\d+", fm.get("version", "")):
             err(f"{rel}: version 需为 semver（如 1.0.0）")
         fm_tools = parse_list(fm.get("tools", ""))
         catalog_tools = list(skill.get("tools", []))
         if fm_tools != catalog_tools:
-            err(f"{rel}: frontmatter.tools {fm_tools} 与 ai-surface.json.skills[].tools {catalog_tools} 不一致")
+            err(
+                f"{rel}: frontmatter.tools {fm_tools} 与 ai-surface.json.skills[].tools {catalog_tools} 不一致"
+            )
         ref_by_skill[skill_id] = set(catalog_tools)
         for tool_name in catalog_tools:
             if tool_name not in tools:
@@ -188,23 +232,40 @@ def main() -> int:
         referenced = {sid for sid, ts in ref_by_skill.items() if name in ts}
         declared = set(tool.get("skill_ids", []))
         if not referenced:
-            err(f"tools.json: 工具 {name} 未被任何 Skill 引用（AI 可用性要求至少一个 Skill 覆盖）")
+            err(
+                f"tools.json: 工具 {name} 未被任何 Skill 引用（AI 可用性要求至少一个 Skill 覆盖）"
+            )
         if declared != referenced:
-            err(f"tools.json: 工具 {name}.skill_ids {sorted(declared)} 与 Skill 引用集合 {sorted(referenced)} 不一致")
+            err(
+                f"tools.json: 工具 {name}.skill_ids {sorted(declared)} 与 Skill 引用集合 {sorted(referenced)} 不一致"
+            )
         for sid in declared:
             if sid not in skills:
                 err(f"tools.json: 工具 {name}.skill_ids 引用了未定义的 Skill {sid}")
 
     # 5) 外部消费 MCP（如无头指纹浏览器）
     for ext in surface.get("consumed_mcp_servers", []):
-        for key in ("name", "purpose", "consumer", "adapter", "tool_allowlist", "policy_refs"):
+        for key in (
+            "name",
+            "purpose",
+            "consumer",
+            "adapter",
+            "tool_allowlist",
+            "policy_refs",
+        ):
             if not ext.get(key):
-                err(f"ai-surface.json: consumed_mcp_servers[{ext.get('name', '?')}] 缺少 {key}")
+                err(
+                    f"ai-surface.json: consumed_mcp_servers[{ext.get('name', '?')}] 缺少 {key}"
+                )
         if ext.get("consumer") not in services:
-            err(f"ai-surface.json: consumed_mcp_servers[{ext.get('name')}] consumer 未定义: {ext.get('consumer')}")
+            err(
+                f"ai-surface.json: consumed_mcp_servers[{ext.get('name')}] consumer 未定义: {ext.get('consumer')}"
+            )
         for ref in ext.get("policy_refs", []):
             if not (ROOT / ref).exists():
-                err(f"ai-surface.json: consumed_mcp_servers[{ext.get('name')}] policy_ref 不存在: {ref}")
+                err(
+                    f"ai-surface.json: consumed_mcp_servers[{ext.get('name')}] policy_ref 不存在: {ref}"
+                )
 
     # 6) 其他路径
     check_script = surface.get("policy", {}).get("check_script", "")
@@ -217,13 +278,17 @@ def main() -> int:
     return report(len(services), len(servers), len(tools), len(skills))
 
 
-def report(n_services: int = 0, n_servers: int = 0, n_tools: int = 0, n_skills: int = 0) -> int:
+def report(
+    n_services: int = 0, n_servers: int = 0, n_tools: int = 0, n_skills: int = 0
+) -> int:
     if errors:
         print(f"AI surface check FAILED ({len(errors)} error(s)):")
         for item in errors:
             print(f"  - {item}")
         return 1
-    print(f"AI surface check OK: {n_services} services, {n_servers} MCP servers, {n_tools} tools, {n_skills} skills")
+    print(
+        f"AI surface check OK: {n_services} services, {n_servers} MCP servers, {n_tools} tools, {n_skills} skills"
+    )
     return 0
 
 

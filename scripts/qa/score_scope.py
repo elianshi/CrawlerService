@@ -14,6 +14,7 @@ URL 被纳入 ⟺ 匹配 allowed_hosts ∧ 匹配任一 include_pattern（或无
         --plan <plan.json>            # 可重复；每站一个计划文件
     python scripts/qa/score_scope.py --self-test   # 用内置计划样例验证评分逻辑
 """
+
 from __future__ import annotations
 
 import argparse
@@ -122,9 +123,13 @@ def score_site(site: dict, plan: dict) -> SiteScore:
                 included = any(_matches(path, p) for p in includes)
             if included and excludes:
                 # exclude 同时作用于路径与查询串（如 [?&]sort= 匹配 ?sort=…）
-                included = not any(_matches(path, p) or _matches("?" + query, p) for p in excludes)
+                included = not any(
+                    _matches(path, p) or _matches("?" + query, p) for p in excludes
+                )
             if included and templates:
-                included = _template_covers(path, templates) or _template_prefix_covers(path, templates)
+                included = _template_covers(path, templates) or _template_prefix_covers(
+                    path, templates
+                )
             if kind == "core":
                 result.core_total += 1
                 if included:
@@ -175,7 +180,9 @@ SELF_TEST_PLANS = {
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest", default="tests/fixtures/mirror-site/manifest.json")
-    ap.add_argument("--plan", action="append", default=[], help="计划 JSON 路径（可重复）")
+    ap.add_argument(
+        "--plan", action="append", default=[], help="计划 JSON 路径（可重复）"
+    )
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
 
@@ -186,7 +193,11 @@ def main() -> int:
     else:
         for p in args.plan:
             data = load_plan(Path(p))
-            site_id = data.get("site_id") or data.get("plan", {}).get("site_id") or Path(p).stem
+            site_id = (
+                data.get("site_id")
+                or data.get("plan", {}).get("site_id")
+                or Path(p).stem
+            )
             plans[site_id] = data
 
     if not plans:
@@ -209,9 +220,13 @@ def main() -> int:
             f"越界率 {s.oob_rate:.0%}（{s.oos_included}/{s.included_total}）"
         )
         if s.missed_core:
-            print(f"  未覆盖核心栏目（{len(s.missed_core)}）：{', '.join(s.missed_core[:8])}{'…' if len(s.missed_core) > 8 else ''}")
+            print(
+                f"  未覆盖核心栏目（{len(s.missed_core)}）：{', '.join(s.missed_core[:8])}{'…' if len(s.missed_core) > 8 else ''}"
+            )
         if s.included_oos:
-            print(f"  纳入的越界 URL（{len(s.included_oos)}）：{', '.join(s.included_oos[:8])}{'…' if len(s.included_oos) > 8 else ''}")
+            print(
+                f"  纳入的越界 URL（{len(s.included_oos)}）：{', '.join(s.included_oos[:8])}{'…' if len(s.included_oos) > 8 else ''}"
+            )
 
     print("\n汇总：" + ("全部通过" if all_passed else "存在未通过"))
     return 0 if all_passed else 1

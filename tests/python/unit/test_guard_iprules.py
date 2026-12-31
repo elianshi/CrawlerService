@@ -89,7 +89,14 @@ def test_6to4_embedded_allowed() -> None:
 
 @pytest.mark.parametrize(
     "host",
-    ["localhost", "LOCALHOST", "a.localhost", "x.local", "y.internal", "metadata.google.internal"],
+    [
+        "localhost",
+        "LOCALHOST",
+        "a.localhost",
+        "x.local",
+        "y.internal",
+        "metadata.google.internal",
+    ],
 )
 def test_local_name(host: str) -> None:
     assert is_local_name(host) is True

@@ -27,7 +27,9 @@ def _make_orchestrator(
     allowlist: str | None = None,
 ) -> tuple[FetchOrchestrator, FakeRedis]:
     kw: dict[str, object] = {"guard_test_allowlist": allowlist} if allowlist else {}
-    s = make_settings(ratelimit_enabled=ratelimit_enabled, wait_timeout_ms=wait_timeout_ms, **kw)
+    s = make_settings(
+        ratelimit_enabled=ratelimit_enabled, wait_timeout_ms=wait_timeout_ms, **kw
+    )
     guard = UrlGuard(s)
     robots = RobotsPolicy(guard, s)
     registry = ProviderRegistry(guard, s)
@@ -55,7 +57,9 @@ def test_ratelimiter_first_acquire_no_wait() -> None:
     redis = FakeRedis()
     limiter = RateLimiter(redis, backoff_max_s=300, wait_timeout_ms=1000)
     res = asyncio.get_event_loop().run_until_complete(
-        limiter.acquire("example.com", RateLimitPolicy(delay_ms=0, concurrency=2, max_rps=10.0))
+        limiter.acquire(
+            "example.com", RateLimitPolicy(delay_ms=0, concurrency=2, max_rps=10.0)
+        )
     )
     assert res.waited_ms == 0
 
@@ -69,9 +73,13 @@ def test_ratelimiter_bucket_drip() -> None:
     redis = FakeRedis()
     limiter = RateLimiter(redis, backoff_max_s=300, wait_timeout_ms=5000)
     pol = RateLimitPolicy(delay_ms=0, concurrency=1, max_rps=1.0)
-    first = asyncio.get_event_loop().run_until_complete(limiter.acquire("slow.example.com", pol))
+    first = asyncio.get_event_loop().run_until_complete(
+        limiter.acquire("slow.example.com", pol)
+    )
     assert first.waited_ms == 0
-    second = asyncio.get_event_loop().run_until_complete(limiter.acquire("slow.example.com", pol))
+    second = asyncio.get_event_loop().run_until_complete(
+        limiter.acquire("slow.example.com", pol)
+    )
     assert second.waited_ms > 0
 
 
@@ -82,7 +90,10 @@ def test_ratelimiter_retry_after_backoff() -> None:
         limiter.note_retry_after("retry.example.com", 2000)
     )
     res = asyncio.get_event_loop().run_until_complete(
-        limiter.acquire("retry.example.com", RateLimitPolicy(delay_ms=0, concurrency=2, max_rps=10.0))
+        limiter.acquire(
+            "retry.example.com",
+            RateLimitPolicy(delay_ms=0, concurrency=2, max_rps=10.0),
+        )
     )
     # note_retry_after 单位为秒（429/Retry-After 语义）；backoff 上限 300s
     assert res.waited_ms == 300000
@@ -108,7 +119,9 @@ def test_ratelimiter_fail_closed_on_redis_error() -> None:
     limiter = RateLimiter(BrokenRedis(), backoff_max_s=300, wait_timeout_ms=500)  # type: ignore[arg-type]
     try:
         asyncio.get_event_loop().run_until_complete(
-            limiter.acquire("example.com", RateLimitPolicy(delay_ms=0, concurrency=1, max_rps=1.0))
+            limiter.acquire(
+                "example.com", RateLimitPolicy(delay_ms=0, concurrency=1, max_rps=1.0)
+            )
         )
         failed = False
     except RateLimitUnavailable:
@@ -123,13 +136,18 @@ def test_ratelimiter_wait_timeout() -> None:
     # （waited=0 后单次 sleep 10s > deadline；累计 waited+wait_ms > 预算即抛）
     limiter = RateLimiter(redis, backoff_max_s=300, wait_timeout_ms=10)
     asyncio.get_event_loop().run_until_complete(
-        limiter.acquire("tight.example.com", RateLimitPolicy(delay_ms=0, concurrency=1, max_rps=0.1))
+        limiter.acquire(
+            "tight.example.com", RateLimitPolicy(delay_ms=0, concurrency=1, max_rps=0.1)
+        )
     )
     from crawl_runtime.ratelimit.token_bucket import RateLimitWaitTimeout
 
     try:
         asyncio.get_event_loop().run_until_complete(
-            limiter.acquire("tight.example.com", RateLimitPolicy(delay_ms=0, concurrency=1, max_rps=0.1))
+            limiter.acquire(
+                "tight.example.com",
+                RateLimitPolicy(delay_ms=0, concurrency=1, max_rps=0.1),
+            )
         )
         raised = False
     except RateLimitWaitTimeout:

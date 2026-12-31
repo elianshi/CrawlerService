@@ -52,6 +52,7 @@ def test_retry_after_backoff(limiter: RateLimiter) -> None:
 
 def test_backoff_capped(limiter: RateLimiter) -> None:
     """Retry-After 上限 300s。"""
+
     async def _run() -> AcquireResult:
         await limiter.note_retry_after("example.com", 9999)
         return await limiter.acquire("example.com", RateLimitPolicy())

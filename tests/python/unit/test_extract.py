@@ -10,17 +10,21 @@ from crawl_runtime.extract.signals import (
 )
 from crawl_runtime.extract.trafilatura_engine import EXTRACTION_VERSION, extract_html
 
-SSR_HTML = """<!DOCTYPE html>
+SSR_HTML = (
+    """<!DOCTYPE html>
 <html>
 <head><title>示例页</title></head>
 <body>
 <article>
 <h1>标题</h1>
-<p>这是一段足够长的正文内容，用于触发 trafilatura 抽取与质量分。""" + "正文内容填充。" * 30 + """</p>
+<p>这是一段足够长的正文内容，用于触发 trafilatura 抽取与质量分。"""
+    + "正文内容填充。" * 30
+    + """</p>
 <p><a href="https://example.com/link1">链接一</a></p>
 </article>
 </body>
 </html>"""
+)
 
 
 def test_extract_html_basic() -> None:
@@ -45,7 +49,9 @@ def test_extract_links_collected() -> None:
 
 
 def test_extract_remove_selectors() -> None:
-    html = """<html><body><nav>导航</nav><p>""" + "正文。" * 100 + """</p></body></html>"""
+    html = (
+        """<html><body><nav>导航</nav><p>""" + "正文。" * 100 + """</p></body></html>"""
+    )
     out = extract_html(html, remove_selectors=["nav"])
     assert out.markdown is not None
     assert "导航" not in (out.markdown or "")
@@ -53,8 +59,14 @@ def test_extract_remove_selectors() -> None:
 
 
 def test_extract_content_selector() -> None:
-    html = """<html><body><div id="other">无关""" + "内容。" * 50 + """</div>
-    <main><p>""" + "主体。" * 50 + """</p></main></body></html>"""
+    html = (
+        """<html><body><div id="other">无关"""
+        + "内容。" * 50
+        + """</div>
+    <main><p>"""
+        + "主体。" * 50
+        + """</p></main></body></html>"""
+    )
     out = extract_html(html, selectors={"content": "main"})
     assert out.markdown is not None
     assert "无关" not in (out.markdown or "")
@@ -70,33 +82,53 @@ def test_extract_max_chars_truncation() -> None:
 
 
 def test_signals_next() -> None:
-    html = """<html><body><div id="__next_data__">x</div>""" + "正文" * 50 + """</body></html>"""
+    html = (
+        """<html><body><div id="__next_data__">x</div>"""
+        + "正文" * 50
+        + """</body></html>"""
+    )
     sig = extract_signals(html)
     assert sig.framework == "next"
 
 
 def test_signals_nuxt() -> None:
-    html = """<html><body><div id="__NUXT__">x</div>""" + "正文" * 50 + """</body></html>"""
+    html = (
+        """<html><body><div id="__NUXT__">x</div>"""
+        + "正文" * 50
+        + """</body></html>"""
+    )
     sig = extract_signals(html)
     assert sig.framework == "nuxt"
 
 
 def test_signals_wordpress_generator() -> None:
-    html = """<html><head><meta name="generator" content="WordPress 6.4"></head>
-    <body>""" + "正文" * 50 + """</body></html>"""
+    html = (
+        """<html><head><meta name="generator" content="WordPress 6.4"></head>
+    <body>"""
+        + "正文" * 50
+        + """</body></html>"""
+    )
     sig = extract_signals(html)
     assert sig.framework == "wordpress"
 
 
 def test_signals_docusaurus_generator() -> None:
-    html = """<html><head><meta name="generator" content="Docusaurus v3"></head>
-    <body>""" + "正文" * 50 + """</body></html>"""
+    html = (
+        """<html><head><meta name="generator" content="Docusaurus v3"></head>
+    <body>"""
+        + "正文" * 50
+        + """</body></html>"""
+    )
     sig = extract_signals(html)
     assert sig.framework == "docusaurus"
 
 
 def test_signals_react_hint_only() -> None:
-    html = """<html><body><div data-reactroot>x</div>""" + "正文" * 50 + """</body></html>"""
+    html = (
+        """<html><body><div data-reactroot>x</div>"""
+        + "正文" * 50
+        + """</body></html>"""
+    )
     sig = extract_signals(html)
     assert sig.framework == "unknown"
     assert any("react" in n for n in sig.notes)
@@ -121,8 +153,12 @@ def test_signals_js_shell_csr() -> None:
 
 
 def test_signals_api_endpoint_hints() -> None:
-    html = """<html><head><script src="https://cdn.example.com/api/v1.js"></script></head>
-    <body>""" + "正文" * 50 + """</body></html>"""
+    html = (
+        """<html><head><script src="https://cdn.example.com/api/v1.js"></script></head>
+    <body>"""
+        + "正文" * 50
+        + """</body></html>"""
+    )
     sig = extract_signals(html)
     assert sig.api_endpoint_hints
 

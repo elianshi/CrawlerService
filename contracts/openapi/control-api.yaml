@@ -481,7 +481,6 @@ components:
             intent: {type: ["string", "null"]}
         site_profile:
           allOf:
-            - {type: ["object", "null"]}
             - $ref: "../site-profile.schema.json"
         latest_plan:
           type: ["object", "null"]

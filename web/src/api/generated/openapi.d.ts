@@ -265,7 +265,7 @@ export interface components {
                 url?: string;
                 intent?: string | null;
             };
-            site_profile?: (Record<string, never> | null) & components["schemas"]["site-profile.schema"];
+            site_profile?: components["schemas"]["site-profile.schema"];
             /** @description 摘要（完整计划走 GET /v1/plans/{id}） */
             latest_plan?: {
                 plan_id?: string;

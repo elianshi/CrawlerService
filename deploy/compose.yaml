@@ -154,22 +154,20 @@ services:
     build:
       context: ../crawl-runtime
     environment:
-      APP_ENV: ${APP_ENV:-development}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-      LOG_FORMAT: ${LOG_FORMAT:-json}
-      REDIS_URL: ${REDIS_URL:?set in deploy/compose/.env}
-      # crawl-runtime 配置前缀为 CS_（src/crawl_runtime/config.py env_prefix）
+      # crawl-runtime 全部走 CS_ 前缀（src/crawl_runtime/config.py env_prefix）；
+      # GUARD_TEST_ALLOW_HOSTS 为文档别名（manifest/向量表），运行时读 CS_GUARD_TEST_ALLOWLIST。
       CS_APP_ENV: ${APP_ENV:-development}
       CS_LOG_LEVEL: ${LOG_LEVEL:-info}
       CS_LOG_FORMAT: ${LOG_FORMAT:-json}
+      CS_SERVICE_TOKEN: ${CS_SERVICE_TOKEN:-}
       CS_REDIS_URL: ${REDIS_URL:?set in deploy/compose/.env}
-      CS_CRAWL_USER_AGENT: ${CS_CRAWL_USER_AGENT:-CrawlerService/0.1}
-      CS_GUARD_CONNECT_TIMEOUT_S: ${CS_GUARD_CONNECT_TIMEOUT_S:-15}
+      CS_CRAWL_USER_AGENT: ${CS_CRAWL_USER_AGENT:-CrawlerServiceBot/0.1 (+https://crawlerservice.local/bot)}
+      CS_GUARD_CONNECT_TIMEOUT_S: ${CS_GUARD_CONNECT_TIMEOUT_S:-5}
       CS_GUARD_READ_TIMEOUT_S: ${CS_GUARD_READ_TIMEOUT_S:-20}
       CS_GUARD_MAX_RESPONSE_BYTES: ${CS_GUARD_MAX_RESPONSE_BYTES:-10485760}
       CS_GUARD_MAX_DECOMPRESSED_BYTES: ${CS_GUARD_MAX_DECOMPRESSED_BYTES:-20971520}
       CS_HEADLESS_ENABLED: ${CS_HEADLESS_ENABLED:-false}
-      CS_PORT: ${CRAWL_RUNTIME_ADMIN_PORT:-8081}
+      CS_PORT: ${CRAWL_RUNTIME_PORT:-8081}
       CS_GUARD_TEST_ALLOWLIST: ${GUARD_TEST_ALLOWLIST:-}
     depends_on:
       redis:

@@ -42,7 +42,7 @@ def test_orchestrator_with_ratelimiter_succeeds() -> None:
     try:
         orch, _ = _make_orchestrator(allowlist=f"127.0.0.1:{site.port}")
         result = asyncio.get_event_loop().run_until_complete(
-            orch.fetch(FetchRequest(url=site.url("/page"), policy=None))  # type: ignore[arg-type]
+            orch.fetch(FetchRequest(url=site.url("/page")))
         )
         assert result.outcome == Outcome.SUCCESS
         assert result.rate_limit.waited_ms == 0

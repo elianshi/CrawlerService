@@ -46,7 +46,6 @@ def test_cases_file_exists() -> None:
 
 
 @pytest.mark.parametrize("case", load_guard_cases(), ids=lambda c: str(c["id"]))
-@pytest.mark.parametrize("case", load_guard_cases(), ids=lambda c: str(c["id"]))
 def test_guard_case(guard: UrlGuard, case: dict[str, object]) -> None:
     case_id = str(case["id"])
     if case_id in _HTTP_DEPENDENT:

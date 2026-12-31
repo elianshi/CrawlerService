@@ -116,7 +116,8 @@ class UrlGuard:
         pinned_ip = str(verdict.ips[0])
         pins = {verdict.url.host: pinned_ip}
         pool = build_pinned_pool(pins, ssl_context=make_ssl_context(), http2=True)
-        transport = httpx.AsyncHTTPTransport(_pool=pool)  # type: ignore[call-arg]
+        transport = httpx.AsyncHTTPTransport()
+        transport._pool = pool  # type: ignore[attr-defined]  # 固定 IP 连接池（httpx 0.28 无 pool 参数）
         kwargs: dict[str, object] = {"transport": transport}
         kwargs.update(client_kwargs)
         return httpx.AsyncClient(**kwargs)  # type: ignore[arg-type]

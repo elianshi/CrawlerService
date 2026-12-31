@@ -77,13 +77,14 @@ export type DryRunCheck = {
   detail?: string | null
 }
 
+/** 契约中 dry_run 字段均可选（OpenAPI §getPlan），这里保持同样宽松。 */
 export type DryRunSummary = {
-  status: 'running' | 'passed' | 'failed'
-  checks: DryRunCheck[]
+  status?: 'running' | 'passed' | 'failed'
+  checks?: DryRunCheck[]
   estimated_pages?: number | null
   estimated_duration_sec?: number | null
   estimated_llm_cost_micros?: number | null
-  sample_yield?: { url: string; markdown_chars: number; quality: number }[]
+  sample_yield?: { url?: string; markdown_chars?: number; quality?: number }[]
 }
 
 export type RevisionSummary = {

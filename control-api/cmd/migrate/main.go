@@ -7,6 +7,7 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,8 +15,9 @@ import (
 	"strconv"
 
 	"github.com/golang-migrate/migrate/v4"
-	"github.com/golang-migrate/migrate/v4/database/pgx/v5"
+	pgx5 "github.com/golang-migrate/migrate/v4/database/pgx/v5"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
 	migrationsql "github.com/elianshi/CrawlerService/migrations/control"
@@ -41,9 +43,13 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("迁移文件: %w", err)
 	}
-	db, err := pgx5.New(&pgx5.Config{MigrationsTable: "schema_migrations"})
+	sqlDB, err := sql.Open("pgx/v5", env.MigrationDatabaseURL)
 	if err != nil {
 		return fmt.Errorf("迁移库连接: %w", err)
+	}
+	db, err := pgx5.WithInstance(sqlDB, &pgx5.Config{MigrationsTable: "schema_migrations"})
+	if err != nil {
+		return fmt.Errorf("迁移库驱动: %w", err)
 	}
 	m, err := migrate.NewWithInstance("iofs", src, "pgx5", db)
 	if err != nil {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 卡片容器：标题 + 可选右上操作区 + 内容。 */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title?: string
     subtitle?: string

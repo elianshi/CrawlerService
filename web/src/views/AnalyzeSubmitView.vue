@@ -8,7 +8,6 @@ import CsField from '../components/base/CsField.vue'
 import CsTextInput from '../components/base/CsTextInput.vue'
 import CsTextarea from '../components/base/CsTextarea.vue'
 import { createAnalysis } from '../api/analyses'
-import { isApiError } from '../api/error-types'
 import { texts } from '../i18n/texts'
 import type { CreateAnalysisRequest } from '../api/types'
 
@@ -130,11 +129,13 @@ async function submit() {
 
   const body: CreateAnalysisRequest = { url: form.url.trim() }
   if (form.intent.trim()) body.intent = form.intent.trim()
-  const options: CreateAnalysisRequest['options'] = {}
+  const options: NonNullable<CreateAnalysisRequest['options']> = { auto_approve: false }
   if (!form.autoLanguage && form.languages.length) options.language_hints = [...form.languages]
   if (form.maxPages !== '') options.max_pages = Number(form.maxPages)
   if (form.budgetUsd !== '') options.max_llm_cost_micros = Math.round(Number(form.budgetUsd) * 1_000_000)
-  if (Object.keys(options).length) body.options = options
+  const hasOptions =
+    options.language_hints !== undefined || options.max_pages !== undefined || options.max_llm_cost_micros !== undefined
+  if (hasOptions) body.options = options
 
   try {
     const created = await createAnalysis(body, idempotencyKey.value)

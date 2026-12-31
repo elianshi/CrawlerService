@@ -161,7 +161,7 @@ func RecovererMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
 						"route", routePattern(r),
 						platform.FieldRequestID, RequestID(r.Context()),
 					)
-					if !w.Header().Has("Content-Type") {
+					if w.Header().Get("Content-Type") == "" {
 						WriteError(w, http.StatusInternalServerError, ErrInternal("internal_error"), RequestID(r.Context()))
 					}
 				}
@@ -313,7 +313,7 @@ func IdempotencyMiddleware(store IdempotencyStore, scope string) func(http.Handl
 				_, _ = w.Write(rec.Body)
 				return
 			}
-			rw := &recordingResponseWriter{Header: w.Header(), status: http.StatusOK}
+			rw := &recordingResponseWriter{header: w.Header(), status: http.StatusOK}
 			next.ServeHTTP(rw, r)
 			_ = store.Put(r.Context(), tenantID, scope, key, IdempotentRecord{
 				StatusCode: rw.status,

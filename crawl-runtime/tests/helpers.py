@@ -122,7 +122,7 @@ class MirrorSiteHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         with MirrorSiteHandler.lock:
-            MirrorSiteHandler.access_log.append((self.command or "GET", self.path))
+            self.access_log.append((self.command or "GET", self.path))
         route = self.routes.get(self.path)  # type: ignore[attr-defined]  # 子类注入
         if route is None:
             self.send_response(404)

@@ -81,10 +81,6 @@ def test_robots_007_009_4xx_5xx_unreachable() -> None:
         guard = UrlGuard(settings)
         policy = RobotsPolicy(guard, settings)
 
-        # 404 robots → 允许（ROBOTS-007）
-        v404 = _check_with_robots(policy, settings, site, "/404", robots_status=404)
-        assert v404.decision == RobotsDecision.ALLOWED
-
         # 200 robots + disallow（基线）
         v = asyncio_run(policy.check(site.url("/no/x")))
         assert v.decision == RobotsDecision.DISALLOWED
@@ -92,6 +88,26 @@ def test_robots_007_009_4xx_5xx_unreachable() -> None:
         assert v_ok.decision == RobotsDecision.ALLOWED
     finally:
         site.stop()
+
+    # 404 robots → 允许（ROBOTS-007；先测，改路由前用独立 policy）
+    site2 = MirrorSite({"/robots.txt": (404, "text/plain", {}, b"")}).start()
+    try:
+        settings2 = make_settings(guard_test_allowlist=f"127.0.0.1:{site2.port}")
+        policy2 = RobotsPolicy(UrlGuard(settings2), settings2)
+        v404 = asyncio_run(policy2.check(site2.url("/whatever")))
+        assert v404.decision == RobotsDecision.ALLOWED
+    finally:
+        site2.stop()
+
+    # 500 robots → 完全禁止（ROBOTS-008 语义）
+    site3 = MirrorSite({"/robots.txt": (500, "text/plain", {}, b"")}).start()
+    try:
+        settings3 = make_settings(guard_test_allowlist=f"127.0.0.1:{site3.port}")
+        policy3 = RobotsPolicy(UrlGuard(settings3), settings3)
+        v500 = asyncio_run(policy3.check(site3.url("/whatever")))
+        assert v500.decision == RobotsDecision.UNAVAILABLE
+    finally:
+        site3.stop()
 
 
 def _check_with_robots(

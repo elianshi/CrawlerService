@@ -25,8 +25,10 @@ Step 'python (crawl-runtime)' {
     if (Test-Path crawl-runtime/pyproject.toml) {
         Push-Location crawl-runtime
         uv sync --frozen --all-extras
-        uv run ruff check .; uv run ruff format --check .; uv run mypy src; uv run pytest -q
+        uv run ruff check .; uv run ruff format --check .; uv run mypy src
         Pop-Location
+        # pytest 入口在仓库根（tests/python/ 统一布局，qa 裁决）
+        uv run --project crawl-runtime pytest -q
     }
 }
 

@@ -13,8 +13,8 @@ from crawl_runtime.fetch.base import (
 )
 from crawl_runtime.fetch.http import HttpFetchProvider
 from crawl_runtime.guard.guard import UrlGuard
-from tests.conftest import make_settings
-from tests.helpers import MirrorSite
+from tests.python.conftest import make_settings
+from tests.python.helpers import MirrorSite
 
 
 def _settings(**kw: object) -> Settings:

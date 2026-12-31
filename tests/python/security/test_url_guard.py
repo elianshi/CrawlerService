@@ -17,8 +17,8 @@ from crawl_runtime.config import Settings
 from crawl_runtime.guard.dialer import PinnedNetworkBackend
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.guard import UrlGuard
-from tests.conftest import load_guard_cases, make_settings
-from tests.helpers import MockResolverBuilder
+from tests.python.conftest import load_guard_cases, make_settings
+from tests.python.helpers import MockResolverBuilder
 
 # cases 中依赖 HTTP 行为的用例（redirect/响应/环），在 test_fetch_http 验证；
 # G30 的契约 URL 带省略号（非合法 URL），按 note 语义单独验证（test_g30_long_url_rejected）。

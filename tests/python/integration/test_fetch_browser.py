@@ -10,7 +10,7 @@ import pytest
 from crawl_runtime.fetch.base import FetchMode
 from crawl_runtime.fetch.headless_browser import HeadlessBrowserProvider
 from crawl_runtime.guard.guard import UrlGuard
-from tests.conftest import make_settings
+from tests.python.conftest import make_settings
 
 
 def _playwright_available() -> bool:

@@ -68,7 +68,7 @@ test: ## 各服务测试
 		cd control-api && go test -race ./... && cd ..; \
 	fi
 	@if [ -d crawl-runtime ] && [ -f crawl-runtime/pyproject.toml ]; then \
-		cd crawl-runtime && uv run pytest -q && cd ..; \
+		uv run --project crawl-runtime pytest -q; \
 	fi
 	@if [ -d web ] && [ -f web/package.json ]; then \
 		cd web && npm run test:unit -- --run && cd ..; \

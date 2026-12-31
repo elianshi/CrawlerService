@@ -11,8 +11,8 @@ from crawl_runtime.fetch.orchestrator import FetchOrchestrator
 from crawl_runtime.fetch.registry import ProviderRegistry
 from crawl_runtime.guard.guard import UrlGuard
 from crawl_runtime.robots.policy import RobotsPolicy
-from tests.conftest import make_settings
-from tests.helpers import MirrorSite
+from tests.python.conftest import make_settings
+from tests.python.helpers import MirrorSite
 
 
 @pytest.fixture

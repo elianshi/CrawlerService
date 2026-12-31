@@ -15,8 +15,8 @@ from crawl_runtime.ratelimit.token_bucket import (
     RateLimitUnavailable,
 )
 from crawl_runtime.robots.policy import RobotsPolicy
-from tests.conftest import make_settings
-from tests.helpers import FakeRedis, MirrorSite
+from tests.python.conftest import make_settings
+from tests.python.helpers import FakeRedis, MirrorSite
 
 
 def _make_orchestrator(

@@ -13,7 +13,7 @@ from crawl_runtime.guard.guard import UrlGuard
 from crawl_runtime.guard.resolver import GuardResolver
 from crawl_runtime.robots.policy import RobotsPolicy
 
-CASES_PATH = pathlib.Path(__file__).parent.parent.parent / "contracts" / "security" / "url-guard-cases.json"
+CASES_PATH = pathlib.Path(__file__).parents[2] / "contracts" / "security" / "url-guard-cases.json"
 
 
 def make_settings(**overrides: object) -> Settings:
@@ -34,7 +34,7 @@ def settings() -> Settings:
 @pytest.fixture
 def mock_resolver() -> GuardResolver:
     """mock resolver 接缝（qa 矩阵 GUARD-019/020）：按 host 表注入记录。"""
-    from tests.helpers import MockResolverBuilder
+    from tests.python.helpers import MockResolverBuilder
 
     return MockResolverBuilder().build()
 

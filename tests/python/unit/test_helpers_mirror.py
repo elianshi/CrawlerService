@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 
-from tests.helpers import MirrorSite
+from tests.python.helpers import MirrorSite
 
 
 def test_mirror_site_routes_and_access_log() -> None:

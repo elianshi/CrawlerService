@@ -15,7 +15,7 @@ from crawl_runtime.ratelimit.token_bucket import (
     RateLimitPolicy,
     RateLimitUnavailable,
 )
-from tests.helpers import FakeRedis
+from tests.python.helpers import FakeRedis
 
 
 @pytest.fixture

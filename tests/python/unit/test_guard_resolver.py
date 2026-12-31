@@ -9,8 +9,8 @@ from crawl_runtime.guard.dialer import PinnedNetworkBackend, build_pinned_pool
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.guard import UrlGuard
 from crawl_runtime.guard.resolver import GuardResolver, Resolution
-from tests.conftest import make_settings
-from tests.helpers import MockResolverBuilder
+from tests.python.conftest import make_settings
+from tests.python.helpers import MockResolverBuilder
 
 
 def _always_empty(host: str, timeout_s: float) -> list[object]:

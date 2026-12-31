@@ -7,8 +7,8 @@ from crawl_runtime.fetch.base import RobotsDecision
 from crawl_runtime.guard.guard import UrlGuard
 from crawl_runtime.robots.parser import parse_robots
 from crawl_runtime.robots.policy import RobotsPolicy
-from tests.conftest import make_settings
-from tests.helpers import MirrorSite, MockResolverBuilder
+from tests.python.conftest import make_settings
+from tests.python.helpers import MirrorSite, MockResolverBuilder
 
 UA = "CrawlerServiceBot/0.1"
 

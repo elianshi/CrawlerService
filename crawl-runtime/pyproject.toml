@@ -50,14 +50,14 @@ module-root = "src"
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-src = ["src", "tests"]
+src = ["src", "../tests/python"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "ANN"]
 ignore = ["ANN401", "B008"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["ANN"]
+"../tests/python/**" = ["ANN"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -70,7 +70,9 @@ module = ["trafilatura.*", "typer.*", "playwright.*", "dns.*", "httpcore._backen
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# 测试统一在仓库根 tests/python/（qa 裁决）；crawl-runtime 目录内无 tests/。
+# pytest 从仓库根运行：uv run --project crawl-runtime pytest tests/python/...
+testpaths = ["../tests/python"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [

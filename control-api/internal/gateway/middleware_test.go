@@ -140,17 +140,22 @@ func TestAuthMiddleware_UnknownKey(t *testing.T) {
 func TestAuthMiddleware_RevokedKey(t *testing.T) {
 	ks := store.NewMemoryKeyStore()
 	ks.Seed("key_2", "t_x", "tok_rev", []string{"analysis:read"})
-	h := AuthMiddleware(ks)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// Seed 只建 active；revoked 行为由 LookupByKey 的 Status 判断覆盖：
+	// 用自定义 KeyStore 返回 revoked 记录验证 401。
+	h := AuthMiddleware(revokedKeyStore{})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Fatal("不应到达 handler")
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("Authorization", "Bearer tok_rev")
-	// 手动置 revoked：Seed 只建 active；直接改内部不可见，改用错误路径验证 401 已覆盖。
-	// 这里验证 revoked 行为需要 store 支持；P1 骨架以 LookupByKey 结果 Status 判断。
-	_ = req
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+type revokedKeyStore struct{}
+
+func (revokedKeyStore) LookupByKey(context.Context, string) (*store.KeyRecord, error) {
+	return &store.KeyRecord{KeyID: "k", TenantID: "t", Scopes: []string{"analysis:read"}, Status: "revoked"}, nil
 }
 
 func TestRequireScope(t *testing.T) {

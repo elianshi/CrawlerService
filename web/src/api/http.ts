@@ -10,7 +10,8 @@ import { ApiError } from './error-types'
 
 export type ApiBase = { baseUrl: string; token: string | null }
 
-let runtimeBase = '/v1'
+/** 默认 base 取 VITE_API_BASE_URL（如跨域时后端绝对地址）；未设置则 `/v1`（dev 由 Vite 代理）。 */
+let runtimeBase = import.meta.env.VITE_API_BASE_URL || '/v1'
 let runtimeToken: string | null = null
 
 export function configureApi(config: { baseUrl?: string; token?: string | null }): void {

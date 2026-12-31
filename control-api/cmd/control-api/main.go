@@ -159,6 +159,27 @@ func serve(args []string) error {
 	})
 	analysisSvc := analysis.NewService(pool, guardClient)
 
+	// T-P1-13：分析编排器（后台 runner；FOR UPDATE SKIP LOCKED 认领 + 侦察/抽样/预算）。
+	runtimeClient := analysis.NewRuntimeClient(analysis.RuntimeOptions{
+		BaseURL: env.CrawlRuntimeBaseURL,
+		Token:   env.CrawlRuntimeToken,
+	})
+	orchestrator := analysis.NewOrchestrator(pool, runtimeClient, nil, analysis.RunnerConfig{
+		Enabled:         env.AnalysisRunnerEnabled,
+		MaxRequests:     env.AnalysisMaxRequests,
+		MaxBytes:        env.AnalysisMaxBytes,
+		MaxDurationSec:  env.AnalysisMaxDurationSec,
+		MaxLLMCostMicro: env.AnalysisMaxLLMCostMicros(),
+		MaxLLMCalls:     env.AnalysisMaxLLMCalls,
+		SamplePages:     env.AnalysisSamplePages,
+		RenderPages:     env.AnalysisRenderPages,
+		LeaseSec:        env.RunnerLeaseSec,
+	}).WithLogger(logger)
+	if env.AnalysisRunnerEnabled {
+		go orchestrator.Run(ctx, 2*time.Second)
+		logger.Info("analysis.runner.started")
+	}
+
 	router := gateway.NewRouter(gateway.Dependencies{
 		Logger:      logger,
 		Metrics:     metrics,

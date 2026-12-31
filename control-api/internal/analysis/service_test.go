@@ -25,10 +25,17 @@ type fakePool struct {
 	queryErr  error
 	lastQuery []any
 	lastSQL   string
+	execs     []execRec
 }
 
-func (f *fakePool) Exec(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
+type execRec struct {
+	sql  string
+	args []any
+}
+
+func (f *fakePool) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	f.lastExec = args
+	f.execs = append(f.execs, execRec{sql: sql, args: args})
 	if f.execErr != nil {
 		return pgconn.CommandTag{}, f.execErr
 	}
@@ -38,6 +45,9 @@ func (f *fakePool) Exec(_ context.Context, _ string, args ...any) (pgconn.Comman
 func (f *fakePool) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	f.lastSQL = sql
 	f.lastQuery = args
+	if rs, ok := f.row.(*rowSeq); ok {
+		return rs.next()
+	}
 	if f.row != nil {
 		return f.row
 	}

@@ -111,8 +111,9 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
           uv run mypy src
-          # pytest 入口在仓库根（tests/python/ 统一布局）
-          uv run --project ${{ matrix.service }} pytest -q
+      - if: steps.guard.outputs.present == 'yes'
+        # pytest 入口在仓库根（tests/python/ 统一布局）
+        run: uv run --project ${{ matrix.service }} pytest -q
 
   web:
     name: web

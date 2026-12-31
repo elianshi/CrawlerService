@@ -154,9 +154,13 @@ class HttpFetchProvider(FetchProvider):
                 result.outcome = Outcome.SUCCESS
                 result.extract_summary["body_preview_chars"] = min(len(body), 2000)
                 result.extract_summary["body_bytes"] = len(body)
-                # HTML 时带出正文供 extract 端点复用（大响应由对象存储承接，P2）
-                if result.content_type and "html" in result.content_type.lower():
+                # HTML 时带出正文供 extract 端点复用；文本类（robots/sitemap/
+                # llms.txt 等）带出原文供分析编排器解析（大响应由对象存储承接，P2）
+                ct = (result.content_type or "").lower()
+                if "html" in ct:
                     result.extract_summary["body_html"] = body.decode(encoding, "replace")
+                elif ct.startswith(("text/", "application/xml", "application/json")):
+                    result.extract_summary["body_text"] = body.decode(encoding, "replace")
                 return
             finally:
                 await response.aclose()

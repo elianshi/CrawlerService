@@ -316,26 +316,35 @@ func ParseHomeSignals(html string) HomeSignals {
 		}
 	}
 
-	// 文本占比（去标签后）
-	text := strings.TrimSpace(stripTags(html))
+	// 文本占比（去标签 + 归一空白后；与 signals.py _text_ratio 对齐）。
+	// <script>/<style> 内容先剥除——JS 壳页面的脚本/JSON 载荷不是正文文本，
+	// 计入会虚高占比（spa 首页 __NEXT_DATA__ 曾因此把 ratio 推过阈值判成 ssr）。
 	total := len(strings.TrimSpace(html))
 	if total > 0 {
+		visible := scriptRE.ReplaceAllString(stripTags(contentRE.ReplaceAllString(html, "")), " ")
+		text := strings.TrimSpace(whitespaceRE.ReplaceAllString(visible, " "))
 		h.TextRatio = float64(len(text)) / float64(total)
 	}
 
-	// 渲染判定：无脚本 → ssg；文本占比高 → ssr；JS 壳 → csr
+	// 渲染判定（与 signals.py 无 rendered_text 分支对齐）：
+	// 无脚本 → ssg；(noscript 且占比 < 5%) 或 (占比 < 8% 且脚本 ≥ 3) 或
+	// (JS 壳特征且占比 < 10%) → csr；其余 → ssr。
+	// JS 壳特征 = noscript 提示 / __NEXT_DATA__ / 外部 app 脚本（SPA 壳骨架，
+	// 可见文本来自页面外壳而非正文，占比天然偏高，故放宽到 10%）。
+	jsShellHint := h.HasNoscript ||
+		strings.Contains(lower, "__next_data__") ||
+		strings.Contains(lower, "app.js")
 	if h.ScriptCount == 0 {
 		h.Rendering = "ssg"
 		h.RequiresJS = false
-	} else if h.TextRatio >= 0.08 {
-		h.Rendering = "ssr"
-		h.RequiresJS = false
-	} else if h.HasNoscript && h.TextRatio < 0.05 {
+	} else if (h.HasNoscript && h.TextRatio < 0.05) ||
+		(h.TextRatio < 0.08 && h.ScriptCount >= 3) ||
+		(jsShellHint && h.TextRatio < 0.10) {
 		h.Rendering = "csr"
 		h.RequiresJS = true
 	} else {
-		h.Rendering = "csr"
-		h.RequiresJS = true
+		h.Rendering = "ssr"
+		h.RequiresJS = false
 	}
 
 	if ms := titleRE.FindStringSubmatch(html); ms != nil {
@@ -353,6 +362,11 @@ func ParseHomeSignals(html string) HomeSignals {
 }
 
 var tagRE = regexp.MustCompile(`(?s)<[^>]+>`)
+var whitespaceRE = regexp.MustCompile(`\s+`)
+
+// contentRE 匹配 <script>/<style> 整块（含内容），用于文本占比时先剥除脚本载荷。
+// Go regexp 无后向引用，script/style 分开两个块级模式。
+var contentRE = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>|<style\b[^>]*>.*?</style>`)
 
 func stripTags(html string) string {
 	return tagRE.ReplaceAllString(html, " ")

@@ -16,6 +16,7 @@ from crawl_runtime.config import Settings
 from crawl_runtime.guard.dialer import PinnedNetworkBackend
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.guard import UrlGuard
+from crawl_runtime.guard.resolver import parse_hostmap
 
 from tests.python.conftest import load_guard_cases, make_settings
 from tests.python.helpers import MockResolverBuilder
@@ -164,6 +165,43 @@ def test_test_allowlist_allows_private(guard: UrlGuard) -> None:
     g = UrlGuard(settings)
     verdict = g.check("http://127.0.0.1:8080/docs/")
     assert str(verdict.ips[0]) == "127.0.0.1"
+
+
+def test_guard_hostmap_parses_entries() -> None:
+    """GUARD_HOSTMAP：host=ip 条目（分号分隔）；非法条目忽略。"""
+    hm = parse_hostmap(
+        "mirror-docs.local=127.0.0.1;mirror-spa.local=192.168.65.254:8081; bad; ok.local="
+    )
+    assert str(hm["mirror-docs.local"]) == "127.0.0.1"
+    assert str(hm["mirror-spa.local"]) == "192.168.65.254"
+    assert "bad" not in hm and "ok.local" not in hm
+    assert parse_hostmap("") == {}
+
+
+def test_guard_hostmap_name_value_resolves() -> None:
+    """GUARD_HOSTMAP 值可为名字（host.docker.internal），按系统解析器解析。"""
+    hm = parse_hostmap("mirror-docs.local=127.0.0.1")
+    assert str(hm["mirror-docs.local"]) == "127.0.0.1"
+    # 名字值在解析失败（无此主机名）时静默忽略；解析成功时得到其 IP。
+    hm2 = parse_hostmap("mirror.local=localhost")
+    assert str(hm2["mirror.local"]) in ("127.0.0.1", "::1")
+
+
+def test_guard_hostmap_resolver_seam(guard: UrlGuard) -> None:
+    """hostmap 注入：镜像站域名在 Guard 内解析为映射 IP（不查 docker DNS）。
+
+    容器内 dnspython 直查 127.0.0.11 且不读 /etc/hosts，compose 的
+    extra_hosts 对 Guard 无效；T-P1-13 以 GUARD_HOSTMAP 提供注入接缝。
+    """
+    settings = make_settings(
+        guard_test_allowlist="mirror.local:8080",
+        guard_hostmap="mirror.local=192.168.65.254",
+    )
+    g = UrlGuard(settings)
+    verdict = g.check("http://mirror.local:8080/docs/")
+    assert verdict.allowed
+    assert str(verdict.ips[0]) == "192.168.65.254"
+    assert g.resolver.resolve_calls == 1
 
 
 def test_guard_reject_metrics(guard: UrlGuard) -> None:

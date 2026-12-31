@@ -382,6 +382,10 @@ def _fetch_response(result: FetchResult) -> dict[str, Any]:
         },
         "redirects": [{"url": h.url, "status": h.status} for h in result.redirect_chain],
         "body_markdown": result.extract_summary.get("body_markdown"),
+        # 正文原样带出（extract_summary 的 body_html/body_text）——分析编排器
+        # 据此做信号解析、robots/sitemap/llms.txt 解析与模板聚类。
+        "body_html": result.extract_summary.get("body_html"),
+        "body_text": result.extract_summary.get("body_text"),
         "outcome": str(result.outcome),
         "error_code": result.error_code,
     }

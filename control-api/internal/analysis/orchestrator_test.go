@@ -35,7 +35,11 @@ func (f *fakeRuntime) handler() http.Handler {
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		u, _ := req["url"].(string)
 		f.fetches = append(f.fetches, u)
-		rt, ok := f.routes[u]
+		key := u
+		if r.URL.Path == "/internal/v1/render-sample" {
+			key = u + "|render"
+		}
+		rt, ok := f.routes[key]
 		if !ok {
 			w.WriteHeader(http.StatusBadGateway)
 			_, _ = w.Write([]byte(`{"detail":{"error":{"code":"connection_error","message":"no route"}}}`))
@@ -54,6 +58,7 @@ func okFetch(body, url, outcome string, bytes int) runtimeRoute {
 		"url": url, "http_status": 200, "content_type": "text/html",
 		"bytes_received": bytes, "outcome": outcome, "robots_decision": "allowed",
 		"body_markdown": body,
+		"body_html":     body,
 	})
 	return runtimeRoute{status: 200, body: string(b)}
 }
@@ -226,6 +231,115 @@ func TestOrchestrator_Process_ResumeNoDuplicateSamples(t *testing.T) {
 	for _, u := range rt.fetches {
 		assert.NotEqual(t, "http://mirror.local/docs/a", u, "已有样本不重复抓取")
 	}
+}
+
+func TestOrchestrator_Process_JSShellRenderSample(t *testing.T) {
+	// JS 壳首页（noscript + 低文本占比）→ 渲染采样；headless 不可用
+	//（422 provider_unavailable）时不 panic、整轮照常 ready。
+	o, rt, fp, events := newOrchTest(t)
+	origin := "http://mirror.local"
+	shell := `<html><head><script id="__NEXT_DATA__" type="application/json">{"props":{"page":"/"}}` +
+		`</script><script src="/assets/app.js" defer></script></head><body><noscript>Enable JS</noscript>` +
+		`<nav><a href="/docs/a"></a><a href="/docs/b"></a></nav></body></html>`
+	rt.routes[origin+"/"] = okFetch(shell, origin+"/", "success", 500)
+	rt.routes[origin+"/robots.txt"] = okFetch("User-agent: *\nAllow: /docs/", origin+"/robots.txt", "success", 20)
+	rt.routes[origin+"/docs/a"] = okFetch("<html><body>content a</body></html>", origin+"/docs/a", "success", 40)
+	rt.routes[origin+"/docs/b"] = okFetch("<html><body>content b</body></html>", origin+"/docs/b", "success", 40)
+	rt.routes[origin+"/sitemap.xml"] = okFetch(
+		`<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>http://mirror.local/docs/a</loc></url><url><loc>http://mirror.local/docs/b</loc></url></urlset>`,
+		origin+"/sitemap.xml", "success", 120)
+	// render-sample → 422（provider_unavailable，与 CS_HEADLESS_ENABLED=false 一致）
+	rt.routes["http://mirror.local/docs/a|render"] = runtimeRoute{status: 422, body: `{"detail":{"error":{"code":"provider_unavailable","message":"headless not available"}}}`}
+	rt.routes["http://mirror.local/docs/b|render"] = runtimeRoute{status: 422, body: `{"detail":{"error":{"code":"provider_unavailable","message":"headless not available"}}}`}
+
+	fp.row = &rowSeq{rows: []pgx.Row{
+		&row6{vals: []any{"an_x", "t1", "http://mirror.local", nil, nil, time.Now()}},
+	}}
+	fp.rows = &emptyRows{}
+	require.NoError(t, o.process(context.Background(), "an_x"))
+	t.Logf("fetches=%v", rt.fetches)
+	h := ParseHomeSignals(shell)
+	t.Logf("home signals: ratio=%.4f scripts=%d noscript=%t rendering=%s requires_js=%t",
+		h.TextRatio, h.ScriptCount, h.HasNoscript, h.Rendering, h.RequiresJS)
+	for _, e := range events.items {
+		t.Logf("event %s: %s", e.eventType, string(e.data))
+	}
+
+	// 渲染采样被请求过（render 路由命中 → fetches 出现重复 URL 的 render 请求；
+	// 422 降级时 renderCount 为 0，但请求已发出）
+	var sawRender bool
+	renderCount := map[string]int{}
+	for _, u := range rt.fetches {
+		renderCount[u]++
+		if renderCount[u] > 1 {
+			sawRender = true
+		}
+	}
+	assert.True(t, sawRender, "JS 壳 → 应请求 render-sample（fetches 出现重复 URL）")
+	// 整轮仍 ready，sampling_completed 带 js_shell_detected
+	var ready bool
+	var jsShell *bool
+	for _, e := range events.items {
+		if e.eventType == EventAnalysisReady {
+			ready = true
+		}
+		if e.eventType == EventSamplingCompleted {
+			var d struct {
+				JSShellDetected *bool `json:"js_shell_detected"`
+			}
+			_ = json.Unmarshal(e.data, &d)
+			jsShell = d.JSShellDetected
+		}
+	}
+	assert.True(t, ready)
+	if jsShell != nil {
+		assert.True(t, *jsShell, "js_shell_detected 应为 true")
+	}
+}
+
+func TestOrchestrator_Process_RateLimitedHomeIsUnreachable(t *testing.T) {
+	// runtime 限速饿死（rate_limited，等待预算耗尽）→ 站点不可达语义，
+	// 不应把 retryable_error 直接当失败抛 internal_error。
+	o, rt, fp, _ := newOrchTest(t)
+	origin := "http://mirror.local"
+	b, _ := json.Marshal(map[string]any{
+		"url": origin + "/", "http_status": 0, "bytes_received": 0,
+		"outcome": "retryable_error", "error_code": "rate_limited",
+	})
+	rt.routes[origin+"/"] = runtimeRoute{status: 200, body: string(b)}
+
+	fp.row = &rowSeq{rows: []pgx.Row{
+		&row6{vals: []any{"an_x", "t1", "http://mirror.local", nil, nil, time.Now()}},
+	}}
+	fp.rows = &emptyRows{}
+	require.NoError(t, o.process(context.Background(), "an_x"))
+
+	var stopReason string
+	for _, r := range fp.execs {
+		if strings.Contains(r.sql, "status = 'failed'") {
+			for i, a := range r.args {
+				if s, ok := a.(string); ok && s == CodeSiteUnreachable {
+					_ = i
+					stopReason = s
+				}
+			}
+		}
+	}
+	assert.Equal(t, CodeSiteUnreachable, stopReason, "rate_limited 首页 → site_unreachable")
+}
+
+func TestRebaseURLsToOrigin(t *testing.T) {
+	in := []string{
+		"https://mirror.local/docs/a", // 主机同、scheme/port 不同 → 重写
+		"http://mirror.local/docs/b",  // 已一致 → 原样
+		"https://other.local/x",       // 主机不同 → 原样
+		"not a url",                   // 解析失败 → 原样
+	}
+	out := rebaseURLsToOrigin(in, "mirror.local:8081")
+	assert.Equal(t, "http://mirror.local:8081/docs/a", out[0])
+	assert.Equal(t, "http://mirror.local:8081/docs/b", out[1], "同主机不同端口也归一到入口")
+	assert.Equal(t, "https://other.local/x", out[2])
+	assert.Equal(t, "not a url", out[3])
 }
 
 // ── fakes：pgx.Row / pgx.Rows 变体 ───────────────────────────────────

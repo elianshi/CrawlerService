@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -83,6 +84,23 @@ func TestParseHomeSignals_FrameworkAndRendering(t *testing.T) {
 	h2 := ParseHomeSignals(html2)
 	assert.Equal(t, "ssr", h2.Rendering)
 	assert.False(t, h2.RequiresJS)
+}
+
+func TestParseHomeSignals_ScriptPayloadNotCounted(t *testing.T) {
+	// 大段 JSON 脚本载荷 + 大量空文本链接（spa 首页形态）：
+	// 占比按可见文本计，脚本内容不推高 ratio → csr/requires_js。
+	links := ""
+	for i := range 20 {
+		links += `<a href="/page-` + string(rune('a'+i)) + `"></a>`
+	}
+	html := `<html><head><script id="__NEXT_DATA__" type="application/json">` +
+		`{"props":{"page":"/"},"large":"` + strings.Repeat("x", 400) + `"}</script>` +
+		`<script src="/assets/app.js" defer></script></head><body><noscript>JS</noscript>` +
+		`<nav>` + links + `</nav></body></html>`
+	h := ParseHomeSignals(html)
+	assert.Less(t, h.TextRatio, 0.08)
+	assert.Equal(t, "csr", h.Rendering)
+	assert.True(t, h.RequiresJS)
 }
 
 func TestParseHomeSignals_JSShell(t *testing.T) {

@@ -32,10 +32,12 @@ type RuntimeOptions struct {
 	Timeout time.Duration
 }
 
-// NewRuntimeClient 构造客户端（默认 60s 超时；与 render-sample 契约上限对齐）。
+// NewRuntimeClient 构造客户端（默认 180s 超时：覆盖 runtime 限速等待预算 + 抓取耗时）。
 func NewRuntimeClient(opts RuntimeOptions) *RuntimeClient {
 	if opts.Timeout == 0 {
-		opts.Timeout = 60 * time.Second
+		// runtime 侧限速等待预算（CS_RATELIMIT_WAIT_TIMEOUT_MS）+ 抓取耗时；
+		// 120s 等待预算下 HTTP 客户端必须更宽，否则 Go 侧先超时报 deadline。
+		opts.Timeout = 180 * time.Second
 	}
 	return &RuntimeClient{
 		baseURL: opts.BaseURL,
@@ -79,6 +81,7 @@ type FetchResponse struct {
 	} `json:"redirects"`
 	BodyMarkdown *string `json:"body_markdown"`
 	BodyHTML     *string `json:"body_html"`
+	BodyText     *string `json:"body_text"` // robots/sitemap/llms.txt 等文本资源原文
 	Outcome      string  `json:"outcome"`
 	ErrorCode    *string `json:"error_code"`
 }

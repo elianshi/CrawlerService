@@ -336,6 +336,7 @@ func (o *Orchestrator) recon(ctx context.Context, row *analysisRow, budget *Budg
 	if home.BodyHTML != nil {
 		out.HomeSignals = ParseHomeSignals(*home.BodyHTML)
 	}
+	_ = out.HomeSignals
 
 	// 3) robots.txt
 	if robotsRes, _ := o.fetchText(ctx, row, origin+"/robots.txt", budget); robotsRes != nil {
@@ -348,6 +349,11 @@ func (o *Orchestrator) recon(ctx context.Context, row *analysisRow, budget *Budg
 	// 4) sitemap（显式声明 > /sitemap.xml 惯例；index 跟进一层）
 	sitemapURLs := o.collectSitemapURLs(ctx, row, entry, out.RobotsSitemaps, budget)
 	out.SitemapCount = len(sitemapURLs)
+	// 归一到 origin 主机（sitemap <loc> 可能写 https://mirror-docs.local 而入口是
+	// http://…:8081；样本抓取按 origin 主机解析，模板聚类不受 scheme 影响）。
+	if len(sitemapURLs) > 0 {
+		sitemapURLs = rebaseURLsToOrigin(sitemapURLs, entry.Host)
+	}
 
 	// 5) llms.txt
 	if llmsRes, _ := o.fetchText(ctx, row, origin+"/llms.txt", budget); llmsRes != nil {
@@ -406,6 +412,15 @@ func (o *Orchestrator) fetchViaRuntime(ctx context.Context, row *analysisRow, u 
 		if resp.ErrorCode != nil && *resp.ErrorCode == "robots_disallowed" {
 			return nil, 0, nil // robots 拒首页 → 站点级失败
 		}
+		// 其余可重试类（rate_limited/timeout/connection_error 等）：runtime 侧
+		// 已等待预算仍失败 → 站点不可达语义（避免 1 req/s 令牌桶饿死整轮分析）。
+		code := ""
+		if resp.ErrorCode != nil {
+			code = *resp.ErrorCode
+		}
+		if code == "" || code == "rate_limited" || code == "timeout" || code == "connection_error" {
+			return nil, 0, nil
+		}
 		return nil, 0, fmt.Errorf("fetch %s: outcome=%s", u, resp.Outcome)
 	}
 	return resp, resp.HTTPStatus, nil
@@ -427,7 +442,18 @@ func (o *Orchestrator) fetchText(ctx context.Context, row *analysisRow, u string
 		return nil, nil
 	}
 	row.usage.AddUsage(1, int64(resp.BytesRecv))
-	return resp.BodyMarkdown, nil
+	return fetchBodyText(resp), nil
+}
+
+// fetchBodyText 取响应正文（markdown 优先，其次 text/html 原文）。
+func fetchBodyText(resp *FetchResponse) *string {
+	if resp.BodyMarkdown != nil {
+		return resp.BodyMarkdown
+	}
+	if resp.BodyText != nil {
+		return resp.BodyText
+	}
+	return resp.BodyHTML
 }
 
 // collectSitemapURLs 解析 sitemap（显式声明 > /sitemap.xml 惯例；index 跟进一层）。
@@ -455,9 +481,9 @@ func (o *Orchestrator) collectSitemapURLs(ctx context.Context, row *analysisRow,
 			continue
 		}
 		row.usage.AddUsage(1, int64(resp.BytesRecv))
-		var body string
-		if resp.BodyMarkdown != nil {
-			body = *resp.BodyMarkdown
+		body := ""
+		if t := fetchBodyText(resp); t != nil {
+			body = *t
 		}
 		parsed := ParseSitemap(body)
 		if parsed.IsIndex {
@@ -472,9 +498,9 @@ func (o *Orchestrator) collectSitemapURLs(ctx context.Context, row *analysisRow,
 				}
 				followed++
 				row.usage.AddUsage(1, int64(sub.BytesRecv))
-				var subBody string
-				if sub.BodyMarkdown != nil {
-					subBody = *sub.BodyMarkdown
+				subBody := ""
+				if t := fetchBodyText(sub); t != nil {
+					subBody = *t
 				}
 				for _, u := range ParseSitemap(subBody).URLs {
 					if !u.IsIndex {
@@ -631,9 +657,14 @@ func (o *Orchestrator) fetchSample(ctx context.Context, row *analysisRow, u, tem
 
 // renderSample 渲染采样（JS 壳判定 + 网络观察）并写样本行。
 func (o *Orchestrator) renderSample(ctx context.Context, row *analysisRow, u string, tpls []URLTemplate) (*RenderSampleResponse, error) {
-	resp, _, err := o.rt.RenderSample(ctx, RenderSampleRequest{URL: u, TimeoutMs: 30000})
+	resp, rerr, err := o.rt.RenderSample(ctx, RenderSampleRequest{URL: u, TimeoutMs: 30000})
 	if err != nil {
 		return nil, err
+	}
+	if rerr != nil {
+		// 预期降级（如 CS_HEADLESS_ENABLED=false → provider_unavailable）：
+		// 渲染样本可缺，不阻塞整轮分析。
+		return nil, rerr
 	}
 	row.usage.AddUsage(1, 0)
 	if _, err := o.pool.Exec(ctx, `
@@ -719,10 +750,8 @@ func (o *Orchestrator) fail(ctx context.Context, row *analysisRow, stop string, 
 // ── 事件与杂项 ───────────────────────────────────────────────────────
 
 // emitEvent 写 task_events（幂等：同类型事件已存在则跳过；seq = subject 内 max+1）。
+// events 为 nil 时直接落库（P1 单实现；EventsStore 接缝留给多写者场景）。
 func (o *Orchestrator) emitEvent(ctx context.Context, tenantID, analysisID, eventType string, data map[string]any) error {
-	if o.events == nil {
-		return nil
-	}
 	var exists bool
 	_ = o.pool.QueryRow(ctx, `
 		SELECT EXISTS(SELECT 1 FROM control.task_events WHERE subject_kind = 'analysis' AND subject_id = $1 AND type = $2)`,
@@ -735,7 +764,43 @@ func (o *Orchestrator) emitEvent(ctx context.Context, tenantID, analysisID, even
 		SELECT COALESCE(MAX(seq), 0) + 1 FROM control.task_events
 		WHERE subject_kind = 'analysis' AND subject_id = $1`, analysisID).Scan(&seq)
 	raw, _ := json.Marshal(data)
-	return o.events.Append(ctx, tenantID, analysisID, seq, eventType, raw)
+	if o.events != nil {
+		return o.events.Append(ctx, tenantID, analysisID, seq, eventType, raw)
+	}
+	_, err := o.pool.Exec(ctx, `
+		INSERT INTO control.task_events (event_id, tenant_id, subject_kind, subject_id, seq, type, data)
+		VALUES ($1, $2, 'analysis', $3, $4, $5, $6)`,
+		platform.NewID("ev"), tenantID, analysisID, seq, eventType, raw)
+	return err
+}
+
+// rebaseURLsToOrigin 把 sitemap/首页链接的主机归一到入口主机
+// （sitemap <loc> 常写 https://host 而入口是 http://host:port；scheme/port 不同
+// 但主机相同时按入口重写，主机不同则原样保留）。
+func rebaseURLsToOrigin(urls []string, entryHost string) []string {
+	if entryHost == "" {
+		return urls
+	}
+	entryURL, err := url.Parse("http://" + entryHost)
+	if err != nil {
+		return urls
+	}
+	out := make([]string, 0, len(urls))
+	for _, u := range urls {
+		parsed, err := url.Parse(u)
+		if err != nil || parsed.Host == "" {
+			out = append(out, u)
+			continue
+		}
+		if parsed.Hostname() == entryURL.Hostname() && parsed.Host != entryHost {
+			parsed.Scheme = entryURL.Scheme
+			parsed.Host = entryHost
+			out = append(out, parsed.String())
+			continue
+		}
+		out = append(out, u)
+	}
+	return out
 }
 
 // extractHomeLinks 提取首页站内链接（绝对化；供模板聚类）。

@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import re
+import socket
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -20,6 +22,57 @@ from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.iprules import is_forbidden, is_local_name
 
 ResolverFn = Callable[[str, float], list[IPv4Address | IPv6Address]]
+
+# GUARD_HOSTMAP 条目：`host=值[:port]`（分号分隔；端口段仅作对齐校验，忽略）。
+# 值可为 IPv4/IPv6 字面量，也可为名字（如 host.docker.internal，经系统解析器解析）。
+_HOSTMAP_ENTRY_RE = re.compile(r"^\s*([A-Za-z0-9._-]+)\s*=\s*([A-Za-z0-9.:-]+)\s*$")
+
+
+def parse_hostmap(spec: str) -> dict[str, IPv4Address | IPv6Address]:
+    """解析 ``GUARD_HOSTMAP``（``mirror-docs.local=127.0.0.1;mirror-spa.local=192.168.65.254``）。
+
+    容器内 dnspython 直查 docker DNS（127.0.0.11），不读 /etc/hosts，故
+    compose 的 ``extra_hosts`` 对 Guard 无效；测试/镜像站用本映射注入。
+    非法条目静默忽略（空串亦合法）。
+    """
+    hosts: dict[str, IPv4Address | IPv6Address] = {}
+    for chunk in spec.split(";"):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        m = _HOSTMAP_ENTRY_RE.match(chunk)
+        if not m:
+            continue
+        host, ip = m.group(1).lower(), m.group(2)
+        try:
+            if ":" in ip:
+                # 可能形如 ip:port（IPv4）或裸 IPv6；剥端口后优先按 IPv4 试。
+                ip, _, _port = ip.partition(":")
+                hosts[host] = IPv4Address(ip) if "." in ip else IPv6Address(ip)
+            else:
+                hosts[host] = IPv4Address(ip) if "." in ip else IPv6Address(ip)
+        except ValueError:
+            # 非字面量 IP（如 host.docker.internal）：按系统解析器解析一次。
+            # compose 的 extra_hosts 会写入容器 /etc/hosts，getaddrinfo 可见。
+            try:
+                hosts[host] = IPv4Address(socket.gethostbyname(ip))
+            except OSError:
+                continue
+    return hosts
+
+
+def _hostmap_resolver_fn(
+    hostmap: dict[str, IPv4Address | IPv6Address],
+    default: ResolverFn,
+) -> ResolverFn:
+    """先查 hostmap，未命中回退默认解析（dnspython）。"""
+
+    def fn(host: str, timeout_s: float) -> list[IPv4Address | IPv6Address]:
+        if hit := hostmap.get(host.lower()):
+            return [hit]
+        return default(host, timeout_s)
+
+    return fn
 
 
 @dataclass(frozen=True)
@@ -128,11 +181,17 @@ class GuardResolver:
         cache_ttl_s: int = 300,
         negative_ttl_s: int = 60,
         resolver_fn: ResolverFn | None = None,
+        hostmap: dict[str, IPv4Address | IPv6Address] | None = None,
     ) -> None:
         self.timeout_s = timeout_s
         self.cache_ttl_s = cache_ttl_s
         self.negative_ttl_s = negative_ttl_s
-        self._resolver_fn = resolver_fn or _default_resolver_fn
+        if resolver_fn is not None:
+            self._resolver_fn = resolver_fn
+        elif hostmap:
+            self._resolver_fn = _hostmap_resolver_fn(hostmap, _default_resolver_fn)
+        else:
+            self._resolver_fn = _default_resolver_fn
         self._cache = TtlCache()
         self.resolve_calls = 0  # 测试断言：rebinding 后连接层不再解析
 

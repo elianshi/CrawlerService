@@ -21,10 +21,27 @@ SITES = [
 ]
 
 
+class MirrorHandler(http.server.SimpleHTTPRequestHandler):
+    """无扩展名路径补 .html（manifest URL 宇宙为无扩展名形式；
+    /docs/getting-started → docs/getting-started.html）。"""
+
+    def send_head(self):
+        import os
+
+        path = self.translate_path(self.path)
+        if (
+            "." not in os.path.basename(path)
+            and os.path.exists(path + ".html")
+            and not os.path.isdir(path)
+        ):
+            self.path = self.path + ".html"
+        return super().send_head()
+
+
 def main() -> None:
     servers: list[socketserver.ThreadingTCPServer] = []
     for root, port in SITES:
-        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
+        handler = functools.partial(MirrorHandler, directory=root)
         srv = socketserver.ThreadingTCPServer(("127.0.0.1", port), handler)
         srv.allow_reuse_address = True
         threading.Thread(target=srv.serve_forever, daemon=True).start()

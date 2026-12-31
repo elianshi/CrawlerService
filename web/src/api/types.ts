@@ -18,6 +18,11 @@ export type PlanDetailResponse = components['schemas']['PlanDetailResponse']
 export type EditPlanRequest = components['schemas']['EditPlanRequest']
 export type EditPlanResponse = components['schemas']['EditPlanResponse']
 export type RevisionItem = components['schemas']['RevisionItem']
+/** GET /v1/plans/{id}/revisions 200 响应（items + cursor 分页 next_cursor，OpenAPI §listPlanRevisions）。 */
+export type ListRevisionsResponse = {
+  items: RevisionItem[]
+  next_cursor?: string | null
+}
 
 /** GET /v1/analyses/{analysis_id} 响应（docs/05 §2.2）。 */
 export type AnalysisDetail = {

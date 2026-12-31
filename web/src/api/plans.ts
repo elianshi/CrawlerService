@@ -1,5 +1,11 @@
 import { apiGet, apiPatch, apiPost } from './http'
-import type { EditPlanRequest, EditPlanResponse, PlanDetailResponse, RevisionItem } from './types'
+import type {
+  EditPlanRequest,
+  EditPlanResponse,
+  ListRevisionsResponse,
+  PlanDetailResponse,
+  RevisionItem,
+} from './types'
 
 /**
  * 计划接口（docs/05 §3；T-P1-20/23/26/27 提供实现）。
@@ -58,10 +64,17 @@ export async function rejectPlan(
 
 export async function listPlanRevisions(
   planId: string,
-  signal?: AbortSignal,
-): Promise<{ items: RevisionItem[] }> {
+  options?: { limit?: number; cursor?: string; signal?: AbortSignal },
+): Promise<ListRevisionsResponse> {
   if (USE_FIXTURE) return fixtureRevisions()
-  return apiGet(`/v1/plans/${planId}/revisions`, undefined, signal)
+  const query: Record<string, string | number | undefined> = {}
+  if (options?.limit !== undefined) query.limit = options.limit
+  if (options?.cursor !== undefined) query.cursor = options.cursor
+  return apiGet<ListRevisionsResponse>(
+    `/v1/plans/${planId}/revisions`,
+    query.limit !== undefined || query.cursor !== undefined ? query : undefined,
+    options?.signal,
+  )
 }
 
 // ---------- fixture ----------
@@ -81,7 +94,7 @@ function fixtureEdit(planId: string, body: EditPlanRequest): EditPlanResponse {
   }
 }
 
-async function fixtureRevisions(): Promise<{ items: RevisionItem[] }> {
+async function fixtureRevisions(): Promise<ListRevisionsResponse> {
   const { fixtureRevisionItems } = await import('../../tests/fixtures/plan-revisions')
-  return { items: fixtureRevisionItems as RevisionItem[] }
+  return { items: fixtureRevisionItems as RevisionItem[], next_cursor: null }
 }

@@ -98,7 +98,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
             class="cs-focus rounded-[var(--radius-sm)] border border-[var(--border-strong)] px-4 py-2 text-[length:var(--text-base)] hover:bg-[var(--surface-2)]"
             @click="emit('close')"
           >
-            {{ $slots.cancelLabel ? $slots.cancelLabel : '取消' }}
+            <slot name="cancel-label">取消</slot>
           </button>
           <slot name="actions" :confirm-el="(el: HTMLElement | null) => (confirmEl = el)" />
         </footer>

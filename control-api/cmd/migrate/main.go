@@ -7,7 +7,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -109,5 +108,3 @@ type migrationsFS struct{}
 func (migrationsFS) Open(name string) (fs.File, error) {
 	return migrationsql.FS.Open(name)
 }
-
-var _ = context.Background

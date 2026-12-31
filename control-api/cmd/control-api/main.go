@@ -54,7 +54,6 @@ func runSubcommand(name string, args []string) error {
 		fmt.Println(Version)
 		return nil
 	case "migrate":
-		// 委托 cmd/migrate 相同逻辑（同进程复用其 run）。
 		return runMigrate(args)
 	case "healthcheck":
 		return runHealthcheck(args)

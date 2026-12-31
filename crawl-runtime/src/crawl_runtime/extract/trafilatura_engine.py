@@ -59,8 +59,9 @@ def extract_html(
     prepared = html
     if remove_selectors:
         prepared = apply_remove_selectors(prepared, remove_selectors)
-    if selectors and selectors.get("content"):
-        content_html = select_content_html(prepared, selectors["content"])
+    content_selector = (selectors or {}).get("content")
+    if content_selector:
+        content_html = select_content_html(prepared, content_selector)
         if content_html:
             prepared = content_html
 
@@ -78,10 +79,11 @@ def extract_html(
     metadata = trafilatura.extract_metadata(prepared, default_url=url or None)
 
     title = getattr(metadata, "title", None) if metadata else None
-    if selectors and selectors.get("title"):
+    title_selector = (selectors or {}).get("title")
+    if title_selector:
         from crawl_runtime.extract.selectors import select_first_text
 
-        title = select_first_text(html, selectors["title"]) or title
+        title = select_first_text(html, title_selector) or title
     language = getattr(metadata, "language", None) if metadata else None
     links_raw = getattr(metadata, "links", None) if metadata else []
     links: list[str] = [str(u) for u in (links_raw or [])][:200]

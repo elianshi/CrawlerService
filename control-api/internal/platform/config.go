@@ -54,6 +54,15 @@ type Env struct {
 	LLMTimeoutSeconds int
 	LLMMaxRetries     int
 	AnalysisLLMBudget float64
+	// LLMMaxTokens 单次调用输出 token 上限（LLM_MAX_TOKENS；默认 4096；0 = 不限）。
+	LLMMaxTokens int
+	// LLMProvider 选择实现：mock（fixtures，CI/本地无网）| direct|openai（OpenAI 兼容端点）。
+	// 默认 mock——R-003 定稿前不依赖外部端点；compose/部署显式 LLM_PROVIDER=direct。
+	LLMProvider string
+	// LLMPriceInputPerMillion / LLMPriceOutputPerMillion 价格表（每百万 token USD；
+	// 默认 0——qwen4-35b-a3b 直连无网关计费，成本记 0；配置后 llm_invocations 记整数 micros）。
+	LLMPriceInputPerMillion  float64
+	LLMPriceOutputPerMillion float64
 
 	// crawl-runtime 内部 API（T-P1-12 Guard 预检；T-P1-13 fetch/render-sample 代理；X-Service-Token 鉴权）
 	CrawlRuntimeBaseURL string
@@ -106,7 +115,11 @@ func Load() (*Env, error) {
 		LLMModelStrong:           os.Getenv("LLM_MODEL_STRONG"),
 		LLMTimeoutSeconds:        getenvInt("LLM_TIMEOUT_SECONDS", 60),
 		LLMMaxRetries:            getenvInt("LLM_MAX_RETRIES", 2),
+		LLMMaxTokens:             getenvInt("LLM_MAX_TOKENS", 4096),
 		AnalysisLLMBudget:        getenvFloat("ANALYSIS_LLM_BUDGET_USD", 0.10),
+		LLMProvider:              getenv("LLM_PROVIDER", "mock"),
+		LLMPriceInputPerMillion:  getenvFloat("LLM_PRICE_INPUT_PER_MILLION", 0.0),
+		LLMPriceOutputPerMillion: getenvFloat("LLM_PRICE_OUTPUT_PER_MILLION", 0.0),
 		CrawlRuntimeBaseURL:      getenv("CRAWL_RUNTIME_BASE_URL", "http://crawl-runtime:8081"),
 		CrawlRuntimeToken:        os.Getenv("CRAWL_RUNTIME_SERVICE_TOKEN"),
 		AnalysisRunnerEnabled:    getenvBool("ANALYSIS_RUNNER_ENABLED", true),
@@ -193,6 +206,17 @@ func (e *Env) validate() error {
 	if e.LLMMaxRetries < 0 {
 		return fmt.Errorf("LLM_MAX_RETRIES 非法: %d", e.LLMMaxRetries)
 	}
+	if e.LLMMaxTokens < 0 {
+		return fmt.Errorf("LLM_MAX_TOKENS 非法: %d", e.LLMMaxTokens)
+	}
+	switch e.LLMProvider {
+	case "mock", "direct", "openai":
+	default:
+		return fmt.Errorf("LLM_PROVIDER 非法: %q（mock|direct|openai）", e.LLMProvider)
+	}
+	if e.LLMPriceInputPerMillion < 0 || e.LLMPriceOutputPerMillion < 0 {
+		return fmt.Errorf("LLM_PRICE_*_PER_MILLION 非法（负值）")
+	}
 	if e.AnalysisMaxRequests <= 0 {
 		return fmt.Errorf("ANALYSIS_MAX_REQUESTS 非法: %d", e.AnalysisMaxRequests)
 	}
@@ -236,6 +260,24 @@ func (e *Env) IsDevOrTest() bool {
 // LLMTimeout 返回 LLM 调用超时 duration。
 func (e *Env) LLMTimeout() time.Duration {
 	return time.Duration(e.LLMTimeoutSeconds) * time.Second
+}
+
+// LLMModelForTier 按档位解析模型名（T-P1-17）。
+// R-003 定稿单模型 qwen4-35b-a3b：SMALL/STRONG 相同；未配置时
+// direct 模式回退 SMALL 再 STRONG，mock 模式返回空（mock 不消费模型名）。
+func (e *Env) LLMModelForTier(tier string) string {
+	switch tier {
+	case "strong":
+		if e.LLMModelStrong != "" {
+			return e.LLMModelStrong
+		}
+		return e.LLMModelSmall
+	default:
+		if e.LLMModelSmall != "" {
+			return e.LLMModelSmall
+		}
+		return e.LLMModelStrong
+	}
 }
 
 func getenv(key, def string) string {

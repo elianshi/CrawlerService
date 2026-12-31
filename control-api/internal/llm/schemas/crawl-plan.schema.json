@@ -1,0 +1,585 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crawlerservice.local/contracts/crawl-plan.schema.json",
+  "title": "CrawlPlan",
+  "description": "CrawlerService 采集计划契约（plan_schema_version=1.0）。服务端字段（plan_id/version/status/source/审批时间等）由控制面填写；LLM 仅生成 scope/strategy/page_archetypes/knowledge/budget/stopping/recrawl/rationale/confidence/evidence/risks/unknowns，并必须通过本 Schema 校验。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "plan_schema_version",
+    "scope",
+    "strategy",
+    "page_archetypes",
+    "knowledge",
+    "budget",
+    "stopping",
+    "recrawl",
+    "rationale",
+    "confidence",
+    "evidence",
+    "risks",
+    "unknowns"
+  ],
+  "properties": {
+    "plan_schema_version": {"const": "1.0"},
+    "plan_id": {"type": "string", "pattern": "^pl_[0-9A-Za-z]+$"},
+    "analysis_id": {"type": "string", "pattern": "^an_[0-9A-Za-z]+$"},
+    "version": {"type": "integer", "minimum": 1},
+    "status": {"enum": ["draft", "validated", "approved", "frozen", "superseded", "rejected"]},
+    "source": {"enum": ["draft", "dry_run_fix", "human_edit", "runtime_replan"]},
+    "supersedes": {"type": ["integer", "null"], "minimum": 1},
+    "created_by": {"type": "string"},
+    "approved_by": {"type": ["string", "null"]},
+    "created_at": {"type": "string", "format": "date-time"},
+    "approved_at": {"type": ["string", "null"], "format": "date-time"},
+    "frozen_at": {"type": ["string", "null"], "format": "date-time"},
+
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seeds",
+        "allowed_hosts",
+        "include_patterns",
+        "exclude_patterns",
+        "url_templates",
+        "max_depth",
+        "max_pages",
+        "max_bytes",
+        "content_types",
+        "languages",
+        "respect_robots",
+        "include_attachments"
+      ],
+      "properties": {
+        "seeds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "format": "uri", "pattern": "^https?://"}
+        },
+        "allowed_hosts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "include_patterns": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/urlPattern"}
+        },
+        "exclude_patterns": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/urlPattern"}
+        },
+        "url_templates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["template", "archetype_id", "estimated_count", "sample_urls", "confidence"],
+            "properties": {
+              "template": {"type": "string", "minLength": 1, "description": "路径模板，如 /docs/{slug}、/post/{year}/{slug}、/p/{n}"},
+              "archetype_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$"},
+              "estimated_count": {"type": "integer", "minimum": 0},
+              "sample_urls": {
+                "type": "array",
+                "items": {"type": "string", "format": "uri", "pattern": "^https?://"}
+              },
+              "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+            }
+          }
+        },
+        "max_depth": {"type": "integer", "minimum": 0, "maximum": 20},
+        "max_pages": {"type": "integer", "minimum": 1, "maximum": 1000000},
+        "max_bytes": {"type": "integer", "minimum": 1},
+        "content_types": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "text/html",
+              "application/xhtml+xml",
+              "text/plain",
+              "text/markdown",
+              "application/json",
+              "application/xml",
+              "application/pdf",
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            ]
+          }
+        },
+        "languages": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"}
+        },
+        "respect_robots": {"type": "boolean", "default": true},
+        "robots_override_reason": {"type": ["string", "null"], "description": "仅 respect_robots=false 时需要人工授权与审计"},
+        "include_attachments": {"type": "boolean", "default": false}
+      }
+    },
+
+    "strategy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default_fetch",
+        "per_host",
+        "timeouts",
+        "retries",
+        "pagination",
+        "extraction",
+        "dedup",
+        "change_detection"
+      ],
+      "properties": {
+        "default_fetch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "browser_fallback"],
+          "properties": {
+            "mode": {"enum": ["http", "headless_browser", "fingerprint_browser_mcp", "cli", "provider"]},
+            "provider": {"type": ["string", "null"], "description": "具体能力/工具标识：playwright、crawl4ai-cli、trafilatura-cli、browser-mcp:<name>、firecrawl 等"},
+            "browser_fallback": {"type": "boolean"}
+          }
+        },
+        "per_host": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["concurrency", "delay_ms", "max_rps"],
+          "properties": {
+            "concurrency": {"type": "integer", "minimum": 1, "maximum": 16},
+            "delay_ms": {"type": "integer", "minimum": 0, "maximum": 600000},
+            "max_rps": {"type": "number", "minimum": 0.01, "maximum": 50}
+          }
+        },
+        "timeouts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["connect_ms", "read_ms", "total_ms"],
+          "properties": {
+            "connect_ms": {"type": "integer", "minimum": 100, "maximum": 60000},
+            "read_ms": {"type": "integer", "minimum": 100, "maximum": 300000},
+            "total_ms": {"type": "integer", "minimum": 100, "maximum": 600000}
+          }
+        },
+        "retries": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_attempts", "backoff_base_ms", "max_backoff_ms", "retry_statuses", "respect_retry_after"],
+          "properties": {
+            "max_attempts": {"type": "integer", "minimum": 1, "maximum": 10},
+            "backoff_base_ms": {"type": "integer", "minimum": 50, "maximum": 60000},
+            "max_backoff_ms": {"type": "integer", "minimum": 100, "maximum": 600000},
+            "retry_statuses": {
+              "type": "array",
+              "items": {"type": "integer", "minimum": 400, "maximum": 599}
+            },
+            "respect_retry_after": {"type": "boolean"}
+          }
+        },
+        "pagination": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "patterns"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "patterns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "max_pages_per_list"],
+                "properties": {
+                  "kind": {"enum": ["query_param", "path_segment", "next_link", "infinite_scroll"]},
+                  "param": {"type": ["string", "null"]},
+                  "selector": {"type": ["string", "null"]},
+                  "max_pages_per_list": {"type": "integer", "minimum": 1, "maximum": 10000}
+                }
+              }
+            }
+          }
+        },
+        "extraction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["default_engine", "llm_fallback"],
+          "properties": {
+            "default_engine": {"enum": ["trafilatura", "readability", "crawl4ai", "llm"]},
+            "llm_fallback": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["enabled", "max_page_ratio", "max_cost_ratio"],
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "max_page_ratio": {"type": "number", "minimum": 0, "maximum": 0.2},
+                "max_cost_ratio": {"type": "number", "minimum": 0, "maximum": 0.5}
+              }
+            }
+          }
+        },
+        "dedup": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["near_dup_threshold", "simhash_bits"],
+          "properties": {
+            "near_dup_threshold": {"type": "number", "minimum": 0.5, "maximum": 1},
+            "simhash_bits": {"enum": [64, 128]}
+          }
+        },
+        "change_detection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["etag", "last_modified", "content_hash", "sitemap_lastmod"],
+          "properties": {
+            "etag": {"type": "boolean"},
+            "last_modified": {"type": "boolean"},
+            "content_hash": {"type": "boolean"},
+            "sitemap_lastmod": {"type": "boolean"}
+          }
+        }
+      }
+    },
+
+    "page_archetypes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "match",
+          "sample_urls",
+          "fetch",
+          "extract",
+          "expected_yield",
+          "priority_weight",
+          "confidence"
+        ],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$"},
+          "name": {"type": "string", "minLength": 1},
+          "match": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url_patterns"],
+            "properties": {
+              "url_patterns": {
+                "type": "array",
+                "minItems": 1,
+                "items": {"type": "string", "minLength": 1}
+              },
+              "content_types": {
+                "type": "array",
+                "items": {"type": "string"}
+              }
+            }
+          },
+          "sample_urls": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "format": "uri", "pattern": "^https?://"}
+          },
+          "fetch": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["mode", "browser_fallback"],
+            "properties": {
+              "mode": {"enum": ["http", "headless_browser", "fingerprint_browser_mcp", "cli", "provider"]},
+              "provider": {"type": ["string", "null"]},
+              "browser_fallback": {"type": "boolean"},
+              "render": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "properties": {
+                  "wait_for_selector": {"type": ["string", "null"]},
+                  "wait_ms": {"type": ["integer", "null"], "minimum": 0, "maximum": 60000},
+                  "scroll": {"type": ["boolean", "null"]}
+                }
+              }
+            }
+          },
+          "extract": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["engine", "selectors", "remove_selectors"],
+            "properties": {
+              "engine": {"enum": ["trafilatura", "readability", "crawl4ai", "llm"]},
+              "selectors": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "content": {"type": ["string", "null"]},
+                  "title": {"type": ["string", "null"]},
+                  "breadcrumbs": {"type": ["string", "null"]},
+                  "date": {"type": ["string", "null"]},
+                  "author": {"type": ["string", "null"]}
+                }
+              },
+              "remove_selectors": {
+                "type": "array",
+                "items": {"type": "string", "minLength": 1}
+              },
+              "markdown": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "properties": {
+                  "keep_tables": {"type": "boolean"},
+                  "keep_code": {"type": "boolean"}
+                }
+              }
+            }
+          },
+          "expected_yield": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["min_chars", "quality_floor"],
+            "properties": {
+              "min_chars": {"type": "integer", "minimum": 0, "maximum": 1000000},
+              "quality_floor": {"type": "number", "minimum": 0, "maximum": 1}
+            }
+          },
+          "priority_weight": {"type": "number", "minimum": 0, "maximum": 1},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+        }
+      }
+    },
+
+    "knowledge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_grouping", "chunking", "contextualization", "enrichment"],
+      "properties": {
+        "knowledge_base_id": {"type": ["string", "null"], "description": "内置 knowledge-service 的目标知识库；为空时只产出快照/导出或按计划另行指定"},
+        "kb_connection_id": {"type": ["string", "null"], "description": "可选：外部 KB 适配器连接 ID"},
+        "document_grouping": {"enum": ["page", "merged_section", "attachment"]},
+        "chunking": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "strategy",
+            "max_tokens",
+            "overlap_tokens",
+            "parent_child",
+            "keep_tables_whole",
+            "keep_code_whole"
+          ],
+          "properties": {
+            "strategy": {"enum": ["structure", "recursive", "sentence"]},
+            "max_tokens": {"type": "integer", "minimum": 50, "maximum": 4000},
+            "overlap_tokens": {"type": "integer", "minimum": 0, "maximum": 500},
+            "parent_child": {"type": "boolean"},
+            "keep_tables_whole": {"type": "boolean"},
+            "keep_code_whole": {"type": "boolean"}
+          }
+        },
+        "contextualization": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "mode", "max_prefix_tokens"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "mode": {"enum": ["llm", "template"]},
+            "max_prefix_tokens": {"type": "integer", "minimum": 0, "maximum": 300}
+          }
+        },
+        "enrichment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["summary", "keywords", "qa", "entities"],
+          "properties": {
+            "summary": {"type": "boolean"},
+            "keywords": {"type": "boolean"},
+            "qa": {"type": "boolean"},
+            "entities": {"type": "boolean"}
+          }
+        },
+        "metadata_map": {
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        }
+      }
+    },
+
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_pages",
+        "max_bytes",
+        "max_duration_sec",
+        "max_llm_cost_micros",
+        "max_llm_calls"
+      ],
+      "properties": {
+        "max_pages": {"type": "integer", "minimum": 1, "maximum": 1000000},
+        "max_bytes": {"type": "integer", "minimum": 1},
+        "max_duration_sec": {"type": "integer", "minimum": 1, "maximum": 2592000},
+        "max_llm_cost_micros": {"type": "integer", "minimum": 0},
+        "max_llm_calls": {"type": "integer", "minimum": 0}
+      }
+    },
+
+    "stopping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rules", "saturation"],
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["metric", "op", "threshold", "min_samples", "action"],
+            "properties": {
+              "metric": {
+                "enum": [
+                  "empty_content_rate",
+                  "blocked_rate",
+                  "js_shell_rate",
+                  "near_dup_rate",
+                  "injection_quarantine_rate",
+                  "retry_rate",
+                  "queue_growth_rate"
+                ]
+              },
+              "op": {"enum": ["gt", "gte", "lt", "lte"]},
+              "threshold": {"type": "number"},
+              "min_samples": {"type": "integer", "minimum": 1},
+              "action": {"enum": ["stop", "pause_replan", "alert_only"]}
+            }
+          }
+        },
+        "saturation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["metric", "window_pages", "threshold", "min_pages"],
+          "properties": {
+            "metric": {"const": "novelty"},
+            "window_pages": {"type": "integer", "minimum": 1, "maximum": 1000},
+            "threshold": {"type": "number", "minimum": 0, "maximum": 1},
+            "min_pages": {"type": "integer", "minimum": 1, "maximum": 100000}
+          }
+        }
+      }
+    },
+
+    "recrawl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "default_interval_hours",
+        "min_interval_hours",
+        "max_interval_hours",
+        "change_signals",
+        "max_pages_per_round_ratio"
+      ],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "default_interval_hours": {"type": "number", "minimum": 1, "maximum": 8760},
+        "min_interval_hours": {"type": "number", "minimum": 1, "maximum": 8760},
+        "max_interval_hours": {"type": "number", "minimum": 1, "maximum": 8760},
+        "change_signals": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"enum": ["etag", "last_modified", "content_hash", "sitemap_lastmod"]}
+        },
+        "max_pages_per_round_ratio": {"type": "number", "minimum": 0.01, "maximum": 1}
+      }
+    },
+
+    "rationale": {"type": "string", "minLength": 1},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "low_confidence_fields": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "observed", "method"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^ev_[0-9A-Za-z]+$", "description": "可选：证据引用 id，供 SiteProfile.sections[].evidence_ids[] 与计划校验器交叉引用"},
+          "claim": {"type": "string", "minLength": 1},
+          "url": {"type": ["string", "null"], "format": "uri"},
+          "observed": {"type": "string", "minLength": 1},
+          "method": {
+            "enum": [
+              "robots",
+              "sitemap",
+              "llms_txt",
+              "html",
+              "http_headers",
+              "rendered_dom",
+              "network_log",
+              "sample_extract",
+              "human_input"
+            ]
+          },
+          "captured_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "description"],
+        "properties": {
+          "code": {
+            "enum": [
+              "robots_restricted",
+              "bot_blocking",
+              "login_required",
+              "paywall_suspected",
+              "copyright_sensitive",
+              "pii_suspected",
+              "infinite_pagination",
+              "locale_mix",
+              "api_endpoint_fragile",
+              "terms_restricted",
+              "other"
+            ]
+          },
+          "severity": {"enum": ["low", "medium", "high"]},
+          "description": {"type": "string", "minLength": 1},
+          "mitigation": {"type": ["string", "null"]}
+        }
+      }
+    },
+
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question"],
+        "properties": {
+          "question": {"type": "string", "minLength": 1},
+          "suggested_probe": {"type": ["string", "null"]}
+        }
+      }
+    }
+  },
+
+  "$defs": {
+    "urlPattern": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pattern", "reason"],
+      "properties": {
+        "pattern": {"type": "string", "minLength": 1, "maxLength": 512},
+        "reason": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

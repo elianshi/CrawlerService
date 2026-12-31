@@ -18,6 +18,11 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
   CREATE SCHEMA IF NOT EXISTS control AUTHORIZATION ${POSTGRES_USER};
   CREATE SCHEMA IF NOT EXISTS knowledge AUTHORIZATION ${POSTGRES_USER};
 
+  -- schema 使用权限：应用角色需 USAGE 才能访问 schema 内对象
+  -- （ALTER DEFAULT PRIVILEGES 只授表/序列，不含 schema 本身）
+  GRANT USAGE ON SCHEMA control TO control_app;
+  GRANT USAGE ON SCHEMA knowledge TO knowledge_app;
+
   -- 默认权限：admin 在 control/knowledge 建的表/序列，应用角色可用
   ALTER DEFAULT PRIVILEGES FOR ROLE ${POSTGRES_USER} IN SCHEMA control GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO control_app;
   ALTER DEFAULT PRIVILEGES FOR ROLE ${POSTGRES_USER} IN SCHEMA control GRANT USAGE, SELECT ON SEQUENCES TO control_app;

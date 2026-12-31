@@ -63,7 +63,8 @@ def extract_html(
     if content_selector:
         content_html = select_content_html(prepared, content_selector)
         if content_html:
-            prepared = content_html
+            # 片段需包裹文档结构（trafilatura 对无 body 的片段判为无效 HTML）
+            prepared = f"<html><body>{content_html}</body></html>"
 
     downloaded = trafilatura.extract(
         prepared,

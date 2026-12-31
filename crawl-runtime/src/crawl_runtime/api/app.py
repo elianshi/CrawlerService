@@ -72,9 +72,7 @@ class ExtractRequest(BaseModel):
     remove_selectors: list[str] | None = None
     markdown: dict[str, bool] | None = None
     max_chars: int = Field(default=20_000, ge=1)
-    html: str | None = Field(
-        default=None, description="可选：已抓取的 HTML（缺省则按 url 抓取）"
-    )
+    html: str | None = Field(default=None, description="可选：已抓取的 HTML（缺省则按 url 抓取）")
 
 
 class ValidateSelectorsRequest(BaseModel):
@@ -93,8 +91,8 @@ def create_app(settings: Settings | None = None, *, services: Services | None = 
     init_tracing("crawl-runtime")
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):  # noqa: ANN202
-        redis_client: aioredis.Redis | None = None
+    async def lifespan(app: FastAPI) -> Any:  # noqa: ANN401
+        redis_client: aioredis.Redis[bytes] | None = None
         if cfg.ratelimit_enabled:
             try:
                 redis_client = aioredis.from_url(cfg.redis_url, decode_responses=True)
@@ -107,7 +105,7 @@ def create_app(settings: Settings | None = None, *, services: Services | None = 
         log.info("crawl_runtime_started", version=__version__, env=cfg.app_env)
         yield
         if redis_client is not None:
-            await redis_client.aclose()
+            await redis_client.close()
 
     app = FastAPI(title="crawl-runtime internal API", version=__version__, lifespan=lifespan)
 
@@ -342,7 +340,9 @@ def _fetch_limits(body: FetchRequestModel, svc: Services) -> Any:
     return Limits(
         max_bytes=body.max_bytes or svc.settings.guard_max_response_bytes,
         max_decompressed_bytes=svc.settings.guard_max_decompressed_bytes,
-        max_redirects=body.max_redirects if body.max_redirects is not None else svc.settings.fetch_max_redirects,
+        max_redirects=body.max_redirects
+        if body.max_redirects is not None
+        else svc.settings.fetch_max_redirects,
     )
 
 

@@ -24,11 +24,11 @@ class Services:
     robots: RobotsPolicy
     registry: ProviderRegistry
     orchestrator: FetchOrchestrator
-    redis: aioredis.Redis | None = None
+    redis: aioredis.Redis[bytes] | None = None
     ratelimiter: RateLimiter | None = None
 
 
-def build_services(settings: Settings, *, redis_client: aioredis.Redis | None = None) -> Services:
+def build_services(settings: Settings, *, redis_client: aioredis.Redis[bytes] | None = None) -> Services:
     guard = UrlGuard(settings)
     redis = redis_client
     ratelimiter: RateLimiter | None = None

@@ -154,6 +154,9 @@ class HttpFetchProvider(FetchProvider):
                 result.outcome = Outcome.SUCCESS
                 result.extract_summary["body_preview_chars"] = min(len(body), 2000)
                 result.extract_summary["body_bytes"] = len(body)
+                # HTML 时带出正文供 extract 端点复用（大响应由对象存储承接，P2）
+                if result.content_type and "html" in result.content_type.lower():
+                    result.extract_summary["body_html"] = body.decode(encoding, "replace")
                 return
             finally:
                 await response.aclose()

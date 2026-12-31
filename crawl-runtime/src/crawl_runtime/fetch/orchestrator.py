@@ -65,7 +65,6 @@ class FetchOrchestrator:
                 )
                 FETCH_OUTCOMES.add(outcome="skipped", reason="robots_disallowed")
                 return result
-            req.policy.respect_robots = True  # 显式保留
             rv_decision = rv.decision
         else:
             rv_decision = RobotsDecision.NOT_CHECKED

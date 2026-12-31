@@ -114,7 +114,11 @@ function emitSchemaFile(schema, rootName, header) {
       ? `export ${label} = ${indent(rendered)}`
       : `export ${label} = ${rendered}`
   })
-  const root = tsType(schema, defs)
+  // 根类型：剥掉 schema 自身元数据键（$defs/$id/title/description 等），只保留数据属性
+  const rootSchema = { ...schema }
+  for (const key of Object.keys(defs)) delete rootSchema[key]
+  for (const key of ['$id', '$schema', '$defs', 'definitions', 'title', 'description']) delete rootSchema[key]
+  const root = tsType(rootSchema, defs)
   const rootBlock = root.includes('\n')
     ? `export type ${rootName} = ${indent(root)}`
     : `export type ${rootName} = ${root}`

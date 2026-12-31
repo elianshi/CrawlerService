@@ -64,7 +64,7 @@ def test_fetch_success_with_etag_not_modified() -> None:
             url=site.url("/page"),
             conditional=ConditionalHeaders(etag='"v1"'),
         )
-        second = provider_fetch(provider, cond)
+        second = provider_fetch(provider, req)
         assert second.outcome == Outcome.NOT_MODIFIED
     finally:
         site.stop()

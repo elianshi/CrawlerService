@@ -173,9 +173,10 @@ export function formatConfidence(value: number | null | undefined): string {
  * 白名单字段 → JSON Pointer。
  * 契约：editable_fields 用 `[*]` 通配（如 page_archetypes[*].fetch.mode）；
  * PATCH edits.path 用具体索引（如 /page_archetypes/0/fetch/mode）。
+ * 注意 `[*]` 展开为 `/0`（独立段），不是 `[0]` 后缀——JSON Pointer 的数组索引是路径段。
  */
 export function editableFieldToPointer(field: string, index = 0): string {
-  return `/${field.replace(/\[\*\]/, `[${index}]`).replaceAll('.', '/')}`
+  return `/${field.replace(/\[\*\]/, `/${index}`).replaceAll('.', '/')}`
 }
 
 /** 由白名单字段构造编辑项（set / pattern 增删）。 */

@@ -18,7 +18,7 @@ export async function createAnalysis(
   idempotencyKey?: string,
 ): Promise<AnalysisCreatedResponse> {
   if (USE_FIXTURE) return fixtureCreated()
-  return apiPost<AnalysisCreatedResponse>('/v1/analyses', body, { idempotencyKey })
+  return apiPost<AnalysisCreatedResponse>('/analyses', body, { idempotencyKey })
 }
 
 export async function getAnalysis(
@@ -26,7 +26,7 @@ export async function getAnalysis(
   signal?: AbortSignal,
 ): Promise<AnalysisDetailResponse> {
   if (USE_FIXTURE) return fixtureDetail(analysisId)
-  return apiGet<AnalysisDetailResponse>(`/v1/analyses/${analysisId}`, undefined, signal)
+  return apiGet<AnalysisDetailResponse>(`/analyses/${analysisId}`, undefined, signal)
 }
 
 export function analysisEventsUrl(analysisId: string): string {

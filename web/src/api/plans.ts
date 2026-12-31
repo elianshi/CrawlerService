@@ -20,11 +20,7 @@ export async function getPlan(
   signal?: AbortSignal,
 ): Promise<PlanDetailResponse> {
   if (USE_FIXTURE) return fixturePlan(planId)
-  return apiGet<PlanDetailResponse>(
-    `/v1/plans/${planId}`,
-    version ? { version } : undefined,
-    signal,
-  )
+  return apiGet<PlanDetailResponse>(`/plans/${planId}`, version ? { version } : undefined, signal)
 }
 
 export async function editPlan(
@@ -33,7 +29,7 @@ export async function editPlan(
   signal?: AbortSignal,
 ): Promise<EditPlanResponse> {
   if (USE_FIXTURE) return fixtureEdit(planId, body)
-  return apiPatch<EditPlanResponse>(`/v1/plans/${planId}`, body, signal)
+  return apiPatch<EditPlanResponse>(`/plans/${planId}`, body, signal)
 }
 
 export async function dryRunPlan(
@@ -41,7 +37,7 @@ export async function dryRunPlan(
   signal?: AbortSignal,
 ): Promise<{ plan_id: string; version: number; status: string }> {
   if (USE_FIXTURE) return { plan_id: planId, version: 1, status: 'validated' }
-  return apiPost(`/v1/plans/${planId}/dry-run`, undefined, { signal })
+  return apiPost(`/plans/${planId}/dry-run`, undefined, { signal })
 }
 
 export async function approvePlan(
@@ -50,7 +46,7 @@ export async function approvePlan(
   signal?: AbortSignal,
 ): Promise<{ plan_id: string; version: number; status: string }> {
   if (USE_FIXTURE) return { plan_id: planId, version: body.base_version, status: 'approved' }
-  return apiPost(`/v1/plans/${planId}/approve`, body, { signal })
+  return apiPost(`/plans/${planId}/approve`, body, { signal })
 }
 
 export async function rejectPlan(
@@ -59,7 +55,7 @@ export async function rejectPlan(
   signal?: AbortSignal,
 ): Promise<{ plan_id: string; version: number; status: string }> {
   if (USE_FIXTURE) return { plan_id: planId, version: body.base_version, status: 'rejected' }
-  return apiPost(`/v1/plans/${planId}/reject`, body, { signal })
+  return apiPost(`/plans/${planId}/reject`, body, { signal })
 }
 
 export async function listPlanRevisions(
@@ -71,7 +67,7 @@ export async function listPlanRevisions(
   if (options?.limit !== undefined) query.limit = options.limit
   if (options?.cursor !== undefined) query.cursor = options.cursor
   return apiGet<ListRevisionsResponse>(
-    `/v1/plans/${planId}/revisions`,
+    `/plans/${planId}/revisions`,
     query.limit !== undefined || query.cursor !== undefined ? query : undefined,
     options?.signal,
   )

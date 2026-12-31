@@ -30,7 +30,7 @@ describe('listPlanRevisions（真实接口路径）', () => {
     const fetchImpl: MockFetch = vi.fn(async () => jsonResponse({ items: [] }))
     vi.stubGlobal('fetch', fetchImpl)
     const { listPlanRevisions } = await import('@/api/plans')
-    configureApi({ baseUrl: '/v1' })
+    configureApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '/v1' }) // 复位默认 base，防用例间污染
     const result = await listPlanRevisions('pl_fixture0001')
     expect(fetchUrl(fetchImpl)).toBe('/v1/plans/pl_fixture0001/revisions')
     expect(result.items).toEqual([])
@@ -40,7 +40,7 @@ describe('listPlanRevisions（真实接口路径）', () => {
     const fetchImpl: MockFetch = vi.fn(async () => jsonResponse({ items: [], next_cursor: 'c2' }))
     vi.stubGlobal('fetch', fetchImpl)
     const { listPlanRevisions } = await import('@/api/plans')
-    configureApi({ baseUrl: '/v1' })
+    configureApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '/v1' }) // 复位默认 base，防用例间污染
     await listPlanRevisions('pl_fixture0001', { limit: 20, cursor: 'abc' })
     const url = fetchUrl(fetchImpl)
     expect(url).toContain('/v1/plans/pl_fixture0001/revisions?')
@@ -57,7 +57,7 @@ describe('listPlanRevisions（真实接口路径）', () => {
     )
     vi.stubGlobal('fetch', fetchImpl)
     const { listPlanRevisions } = await import('@/api/plans')
-    configureApi({ baseUrl: '/v1' })
+    configureApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '/v1' }) // 复位默认 base，防用例间污染
     const result = await listPlanRevisions('pl_fixture0001', { limit: 1 })
     expect(result.next_cursor).toBe('next1')
     expect(result.items).toHaveLength(1)
@@ -71,7 +71,7 @@ describe('listPlanRevisions（fixture 路径）', () => {
     const { listPlanRevisions } = await import('@/api/plans')
     const fetchImpl: MockFetch = vi.fn(async () => jsonResponse({ items: [], next_cursor: null }))
     vi.stubGlobal('fetch', fetchImpl)
-    configureApi({ baseUrl: '/v1' })
+    configureApi({ baseUrl: import.meta.env.VITE_API_BASE_URL ?? '/v1' }) // 复位默认 base，防用例间污染
     const result = await listPlanRevisions('pl_fixture0001')
     if (import.meta.env.VITE_USE_FIXTURE === 'true') {
       expect(result.next_cursor).toBeNull()

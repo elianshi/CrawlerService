@@ -82,6 +82,7 @@ jobs:
         uses: golangci/golangci-lint-action@v6
         with:
           working-directory: ${{ matrix.service }}
+          version: v2.1  # go.mod target go1.26.0：golangci-lint-action 自动探测会取 v1.64.8（内置 go1.24 < 1.26），钉 v2 线
 
   python:
     name: python (${{ matrix.service }})

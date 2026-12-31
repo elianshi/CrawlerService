@@ -241,12 +241,15 @@ func (o *Orchestrator) runPlanDraft(ctx context.Context, row *analysisRow, recon
 	}
 
 	invID := o.logInvocation(ctx, row, prompt, req.Model, res.Raw, res, llm.StatusOK, "")
-	plan := withServerFields(res.Raw, row)
+	// plan_id 先生成：plan_json 内字段与 crawl_plans.id 同值（T-P1-20 按 plan_id
+	// 查行，两者不一致会让详情接口查不到刚起草的计划）。
+	planID := platform.NewID("pl")
+	plan := withServerFields(res.Raw, row, planID)
 	if _, err := o.pool.Exec(ctx, `
 		INSERT INTO control.crawl_plans (id, analysis_id, tenant_id, version, status, source, plan_json, editable_fields, created_by, created_at)
-		VALUES ($1, $2, $3, 1, 'draft', 'draft', $4, '[]', 'system', now())
+		VALUES ($1, $2, $3, 1, 'draft', 'draft', $4, $5, 'system', now())
 		ON CONFLICT (analysis_id, version) DO NOTHING`,
-		platform.NewID("pl"), row.id, row.tenantID, plan); err != nil {
+		planID, row.id, row.tenantID, plan, MarshalEditableFields()); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return plan, invID, nil
@@ -341,18 +344,16 @@ func withAnalysisID(raw json.RawMessage, analysisID string) json.RawMessage {
 	return out
 }
 
-// withServerFields 服务端填 plan_schema_version/version/status/source（T-P1-17；
-// plan_id 在 INSERT 时用 platform.NewID 生成，plan_json 内 plan_id 同值写入）。
-func withServerFields(raw json.RawMessage, row *analysisRow) json.RawMessage {
+// withServerFields 服务端填 plan_schema_version/version/status/source/plan_id
+// （T-P1-17）。planID 由调用方生成并同时用于 crawl_plans.id 与 plan_json.plan_id，
+// 保证两者同值；LLM 输出里的 plan_id 一律覆盖（服务端字段优先）。
+func withServerFields(raw json.RawMessage, row *analysisRow, planID string) json.RawMessage {
 	var v map[string]any
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return raw
 	}
 	v["plan_schema_version"] = "1.0"
-	// plan_id 缺失时按版本生成（ULID base32 无下划线，模式 ^pl_[0-9A-Za-z]+$）。
-	if _, ok := v["plan_id"]; !ok {
-		v["plan_id"] = planIDFor(row.id, 1)
-	}
+	v["plan_id"] = planID
 	v["analysis_id"] = row.id
 	v["version"] = 1
 	v["status"] = "draft"
@@ -364,9 +365,25 @@ func withServerFields(raw json.RawMessage, row *analysisRow) json.RawMessage {
 	return out
 }
 
-// planIDFor 生成 plan id（ULID base32 无下划线，满足 ^pl_[0-9A-Za-z]+$；
-// 幂等由 crawl_plans UNIQUE(analysis_id,version) 承担，不依赖 plan_id 确定性）。
-func planIDFor(analysisID string, version int) string { return platform.NewID("pl") }
+// editableFieldsJSON 是 P1 冻结的白名单（contracts/openapi/control-api.yaml
+// PlanDetailResponse.editable_fields 的 11 项 enum，含 scope.include_patterns）。
+// T-P1-26 编辑接口按同一常量校验；写死在此避免各处手抄漂移。
+var editableFieldsJSON = json.RawMessage(`[
+  "scope.max_pages",
+  "scope.exclude_patterns",
+  "scope.include_patterns",
+  "scope.allowed_hosts",
+  "strategy.per_host.delay_ms",
+  "page_archetypes[*].fetch.mode",
+  "knowledge.knowledge_base_id",
+  "knowledge.kb_connection_id",
+  "knowledge.chunking",
+  "budget.max_llm_cost_micros",
+  "recrawl.enabled"
+]`)
+
+// MarshalEditableFields 返回白名单常量（crawl_plans.editable_fields 列）。
+func MarshalEditableFields() json.RawMessage { return editableFieldsJSON }
 
 // ── 计量落库（llm_invocations）───────────────────────────────────────
 

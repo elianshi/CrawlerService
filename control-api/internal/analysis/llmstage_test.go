@@ -248,7 +248,7 @@ func TestLLMStage_InvalidOutput(t *testing.T) {
 
 func TestWithServerFields(t *testing.T) {
 	row := &analysisRow{id: "an_x", tenantID: "t1", normalized: "http://mirror.local"}
-	out := withServerFields(json.RawMessage(`{"scope":{}}`), row)
+	out := withServerFields(json.RawMessage(`{"scope":{}}`), row, platform.NewID("pl"))
 	var v map[string]any
 	require.NoError(t, json.Unmarshal(out, &v))
 	assert.Equal(t, "1.0", v["plan_schema_version"])
@@ -258,9 +258,10 @@ func TestWithServerFields(t *testing.T) {
 	assert.Equal(t, "draft", v["source"])
 	assert.Regexp(t, `^pl_[0-9A-Za-z]+$`, v["plan_id"].(string))
 
-	// LLM 已给 plan_id 时保留
-	out2 := withServerFields(json.RawMessage(`{"plan_id":"pl_given","scope":{}}`), row)
-	assert.Contains(t, string(out2), `"pl_given"`)
+	// LLM 给的 plan_id 被服务端覆盖（服务端字段优先；与 crawl_plans.id 同值）
+	out2 := withServerFields(json.RawMessage(`{"plan_id":"pl_given","scope":{}}`), row, "pl_server")
+	assert.NotContains(t, string(out2), "pl_given")
+	assert.Contains(t, string(out2), `"plan_id":"pl_server"`)
 }
 
 func TestWithAnalysisID(t *testing.T) {
@@ -270,9 +271,50 @@ func TestWithAnalysisID(t *testing.T) {
 	assert.Equal(t, "an_x", v["analysis_id"])
 }
 
-func TestPlanIDFor(t *testing.T) {
-	id := planIDFor("an_x", 1)
-	assert.Regexp(t, `^pl_[0-9A-Za-z]+$`, id, "plan id 应满足事件模式（无下划线）")
+// plan_id 与 crawl_plans.id 同值（T-P1-20 按 plan_id 查行）。
+func TestPlanInsert_IDMatchesPlanJSON(t *testing.T) {
+	o, rt, fp, _ := newOrchTest(t)
+	origin := "http://mirror.local"
+	rt.routes[origin+"/"] = okFetch(`<html><body><a href="/docs/a">a</a></body></html>`, origin+"/", "success", 50)
+	rt.routes[origin+"/robots.txt"] = okFetch("User-agent: *\n", origin+"/robots.txt", "success", 20)
+	rt.routes[origin+"/docs/a"] = okFetch("<html><body>content</body></html>", origin+"/docs/a", "success", 40)
+	stage, err := NewLLMStage(LLMStageConfig{Provider: llm.NewMockProvider(nil), ModelForTier: func(string) string { return "m" }},
+		nil, llm.Pricing{}, nil)
+	require.NoError(t, err)
+	o = o.WithLLM(stage)
+	fp.row = &rowSeq{rows: []pgx.Row{
+		&row6{vals: []any{"an_x", "t1", "http://mirror.local", nil, nil, time.Now()}},
+		&errRow{err: pgx.ErrNoRows},
+	}}
+	fp.rows = &emptyRows{}
+	require.NoError(t, o.process(context.Background(), "an_x"))
+
+	for _, r := range fp.execRecords() {
+		if !strings.Contains(r.sql, "INSERT INTO control.crawl_plans") {
+			continue
+		}
+		rowID := r.args[0].(string)
+		planJSON := r.args[3].(json.RawMessage)
+		var v map[string]any
+		require.NoError(t, json.Unmarshal(planJSON, &v))
+		assert.Equal(t, rowID, v["plan_id"], "crawl_plans.id 与 plan_json.plan_id 应同值")
+		// 白名单 11 项（不是空数组 '[]'）
+		ef, ok := r.args[4].(json.RawMessage)
+		require.True(t, ok, "editable_fields 应为 json.RawMessage")
+		var fields []string
+		require.NoError(t, json.Unmarshal(ef, &fields))
+		assert.Len(t, fields, 11, "editable_fields 应为 11 项白名单")
+		assert.Contains(t, fields, "scope.include_patterns")
+	}
+}
+
+func TestMarshalEditableFields(t *testing.T) {
+	raw := MarshalEditableFields()
+	var fields []string
+	require.NoError(t, json.Unmarshal(raw, &fields))
+	assert.Len(t, fields, 11, "P1 冻结白名单 11 项")
+	assert.Contains(t, fields, "scope.include_patterns")
+	assert.Contains(t, fields, "recrawl.enabled")
 }
 
 func TestResponseKey(t *testing.T) {

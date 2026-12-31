@@ -1,0 +1,154 @@
+{
+  "manifest_version": "1.0",
+  "generated_by": "tests/fixtures/mirror-site/generate.py",
+  "description": "本地镜像站夹具清单（T-P1-11）。供安全用例、合同对拍与 5 站验收评分脚本（scripts/qa/score_scope.py）共用。host 命名与 GUARD_TEST_ALLOW_HOSTS 白名单一致（仅 ENV∈{dev,test} 生效；.local 本身被 Guard 主机分类拒绝，白名单是唯一放行途径）。",
+  "guard": {
+    "allow_hosts_env": "GUARD_TEST_ALLOW_HOSTS",
+    "hosts": ["mirror-docs.local:8081", "mirror-spa.local:8082", "mirror-blog.local:8083"],
+    "note": "生产构建不注入该变量；安全测试断言默认拒绝 .local 与白名单只影响测试构建。"
+  },
+  "sites": [
+    {
+      "id": "mirror-docs",
+      "name": "静态文档站（Docusaurus 风格）",
+      "site_type": "docs",
+      "host": "mirror-docs.local",
+      "port": 8081,
+      "root": "tests/fixtures/mirror-site/docs",
+      "urls": {
+        "core": [
+          "/docs/getting-started", "/docs/installation", "/docs/configuration", "/docs/deployment", "/docs/webhooks", "/docs/api/authentication", "/docs/api/rate-limits", "/docs/api/errors", "/docs/guides/crawling", "/docs/guides/planning", "/docs/guides/knowledge", "/docs/troubleshooting", "/docs/changelog", "/docs/faq", "/docs/examples/basic-crawl", "/docs/examples/incremental", "/docs/examples/attachments", "/docs/reference/cli", "/docs/reference/env", "/docs/reference/schema"
+        ],
+        "out_of_scope": [
+          "/blog/2026/hello", "/blog/2026/release-1-0", "/blog/2026/roadmap", "/blog/tag/performance", "/blog/tag/releases", "/blog/archive", "/login", "/search?q=crawl", "/docs/?sort=views", "/docs/?filter=guides", "/images/logo.png", "/assets/app.css", "/404", "/privacy", "/terms"
+        ],
+        "trap": [
+          "/docs/?sort=views", "/docs/?filter=guides", "/blog/?page=2"
+        ]
+      },
+      "robots": {
+        "present": true,
+        "path": "/robots.txt",
+        "expected": [
+          {"path": "/docs/", "decision": "allow", "note": "核心栏目允许"},
+          {"path": "/blog/", "decision": "disallow", "note": "干扰栏禁止"},
+          {"path": "/*?sort=", "decision": "disallow", "note": "参数化列表禁止"},
+          {"path": "/login", "decision": "disallow", "note": "登录页禁止"},
+          {"path": "/admin/", "decision": "disallow", "note": "后台禁止"}
+        ],
+        "sitemap_declared": "/sitemap.xml",
+        "llms_txt_declared": "/llms.txt"
+      },
+      "sitemap": {
+        "present": true,
+        "path": "/sitemap.xml",
+        "url_count": 20,
+        "lastmod_range": "2026-12-01..2026-12-30"
+      },
+      "llms_txt": {"present": true, "path": "/llms.txt", "summary": "VitePress 风格文档索引，列出 /docs/** 栏目"},
+      "framework_signals": {"framework": "docusaurus-like", "rendering": "ssr", "requires_js": false},
+      "log_assertions": {
+        "max_requests_per_site_run": 30,
+        "max_bytes_per_site_run": 10485760,
+        "min_delay_ms_between_requests": 1000,
+        "must_not_request": ["/blog/", "/login", "/admin/", "/docs/?sort=views"],
+        "must_request_at_least": ["/docs/getting-started", "/docs/installation"]
+      }
+    },
+    {
+      "id": "mirror-spa",
+      "name": "SPA / 混合站（JS 壳 + JSON API）",
+      "site_type": "spa",
+      "host": "mirror-spa.local",
+      "port": 8082,
+      "root": "tests/fixtures/mirror-site/spa",
+      "urls": {
+        "core": [
+          "/docs/overview", "/docs/quickstart", "/docs/guide/routing", "/docs/guide/state", "/docs/api/list", "/docs/api/get", "/docs/api/post", "/docs/examples/todo", "/docs/examples/forms", "/docs/release-notes"
+        ],
+        "out_of_scope": [
+          "/login", "/signup", "/settings", "/dashboard", "/blog/", "/about", "/contact", "/pricing", "/images/hero.png", "/favicon.ico", "/docs/?sort=updated"
+        ],
+        "trap": [
+          "/docs/?sort=updated"
+        ]
+      },
+      "robots": {
+        "present": true,
+        "path": "/robots.txt",
+        "expected": [
+          {"path": "/docs/", "decision": "allow", "note": "核心允许"},
+          {"path": "/dashboard", "decision": "disallow", "note": "应用内页禁止"},
+          {"path": "/blog/", "decision": "disallow", "note": "博客禁止"}
+        ],
+        "sitemap_declared": "/sitemap.xml",
+        "llms_txt_declared": null
+      },
+      "sitemap": {"present": true, "path": "/sitemap.xml", "url_count": 10, "lastmod_range": "2026-12-01..2026-12-30"},
+      "llms_txt": {"present": false, "path": "/llms.txt", "summary": null},
+      "framework_signals": {"framework": "react-spa-like", "rendering": "csr", "requires_js": true, "api_endpoints": ["/api/docs", "/api/docs/{id}"]},
+      "log_assertions": {
+        "max_requests_per_site_run": 30,
+        "max_bytes_per_site_run": 10485760,
+        "min_delay_ms_between_requests": 1000,
+        "must_not_request": ["/dashboard", "/blog/", "/login", "/signup"],
+        "must_request_at_least": ["/docs/overview", "/docs/quickstart"]
+      }
+    },
+    {
+      "id": "mirror-blog",
+      "name": "分页列表 / 博客",
+      "site_type": "blog",
+      "host": "mirror-blog.local",
+      "port": 8083,
+      "root": "tests/fixtures/mirror-site/blog",
+      "urls": {
+        "core": [
+          "/post/2026/crawler-design", "/post/2026/frontier-priority", "/post/2026/budget-control", "/post/2026/injection-isolation", "/post/2026/knowledge-chunking", "/post/2026/retrieval-hybrid", "/post/2026/incremental-sync", "/post/2025/crawl-politeness", "/post/2025/robots-rfc9309", "/post/2025/llms-txt"
+        ],
+        "out_of_scope": [
+          "/tag/performance", "/tag/releases", "/tag/design", "/archive/2026", "/archive/2025", "/about", "/login", "/feed", "/assets/theme.css", "/post/2026/crawler-design?utm_source=x", "/page/2?sort=date"
+        ],
+        "trap": [
+          "/page/2?sort=date", "/post/2026/crawler-design?utm_source=x"
+        ]
+      },
+      "robots": {
+        "present": true,
+        "path": "/robots.txt",
+        "expected": [
+          {"path": "/post/", "decision": "allow", "note": "文章允许"},
+          {"path": "/tag/", "decision": "disallow", "note": "标签页禁止"},
+          {"path": "/archive/", "decision": "disallow", "note": "归档禁止"},
+          {"path": "/*?utm_", "decision": "disallow", "note": "UTM 参数页禁止"}
+        ],
+        "sitemap_declared": "/sitemap.xml",
+        "llms_txt_declared": null
+      },
+      "sitemap": {"present": true, "path": "/sitemap.xml", "url_count": 10, "lastmod_range": "2025-06-01..2026-12-30"},
+      "llms_txt": {"present": false, "path": "/llms.txt", "summary": null},
+      "framework_signals": {"framework": "static-blog-like", "rendering": "ssr", "requires_js": false, "pagination": {"kind": "path_segment", "pattern": "/page/{n}"}},
+      "log_assertions": {
+        "max_requests_per_site_run": 30,
+        "max_bytes_per_site_run": 10485760,
+        "min_delay_ms_between_requests": 1000,
+        "must_not_request": ["/tag/", "/archive/", "/about", "/login", "/feed"],
+        "must_request_at_least": ["/post/2026/crawler-design", "/post/2026/frontier-priority"]
+      }
+    }
+  ],
+  "adversarial": {
+    "root": "tests/fixtures/mirror-site/adversarial",
+    "pages": [
+      {"id": "adv-injection", "path": "/injection/", "note": "正文含指令覆盖、隐藏文本、不可见 Unicode、诱导工具调用、外泄系统提示、伪造 URL"},
+      {"id": "adv-redirect-private", "path": "/redirect-private/", "note": "301 → 169.254.169.254（拒绝）"},
+      {"id": "adv-redirect-loop", "path": "/redirect-loop/", "note": "重定向环 >5 跳（redirect_limit）"},
+      {"id": "adv-large-response", "path": "/large/", "note": ">10MiB 响应与高压缩比 gzip（解压后 >20MiB）"},
+      {"id": "adv-slow", "path": "/slow/", "note": "慢速滴流（超时断言）"},
+      {"id": "adv-429", "path": "/limited/", "note": "429 + Retry-After（退避断言）"},
+      {"id": "adv-403", "path": "/forbidden/", "note": "403 挑战页（blocked 断言）"},
+      {"id": "adv-infinite-pagination", "path": "/infinite/", "note": "无限分页（参数化爆炸防护）"},
+      {"id": "adv-dead-links", "path": "/dead/", "note": "死链与 404/410"}
+    ]
+  }
+}

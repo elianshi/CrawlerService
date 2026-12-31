@@ -1,0 +1,77 @@
+[project]
+name = "crawl-runtime"
+version = "0.1.0"
+description = "CrawlerService crawl-runtime：URL Guard / robots / 限速 / FetchProvider / 抽取的内部执行单元（唯一可访问公网站点的服务）"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "dnspython>=2.7",
+    "fastapi>=0.115",
+    "httpx[http2]>=0.28",
+    "idna>=3.10",
+    "lxml>=5.3",
+    "opentelemetry-api>=1.30",
+    "opentelemetry-sdk>=1.30",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "redis>=5.2",
+    "soupsieve>=2.6",
+    "structlog>=24.4",
+    "trafilatura>=2.0",
+    "typer>=0.15",
+    "uvicorn>=0.34",
+]
+
+[project.optional-dependencies]
+browser = ["playwright>=1.49"]
+
+[project.scripts]
+crawl-runtime = "crawl_runtime.__main__:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.14",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.9",
+    "types-redis>=4.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.10"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "crawl_runtime"
+module-root = "src"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "ANN"]
+ignore = ["ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["trafilatura.*", "typer.*", "playwright.*", "dns.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "security: 安全矩阵用例（qa/p1-security-test-matrix.md）",
+    "integration: 需要外部资源（Redis/浏览器/网络）的集成测试",
+]

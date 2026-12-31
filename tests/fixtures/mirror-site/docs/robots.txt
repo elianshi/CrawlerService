@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /docs/
+Disallow: /blog/
+Disallow: /*?sort=
+Disallow: /login
+Disallow: /admin/
+Sitemap: sitemap.xml

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /docs/
+Disallow: /dashboard
+Disallow: /blog/
+Sitemap: sitemap.xml

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /post/
+Disallow: /tag/
+Disallow: /archive/
+Disallow: /*?utm_
+Sitemap: sitemap.xml

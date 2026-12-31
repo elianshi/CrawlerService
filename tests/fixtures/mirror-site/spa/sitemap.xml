@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://mirror-spa.local/docs/overview</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/quickstart</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/guide/routing</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/guide/state</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/api/list</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/api/get</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/api/post</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/examples/todo</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/examples/forms</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://mirror-spa.local/docs/release-notes</loc><lastmod>2026-12-15</lastmod></url>
+</urlset>

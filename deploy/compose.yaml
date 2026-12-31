@@ -161,9 +161,9 @@ services:
     environment:
       # crawl-runtime 全部走 CS_ 前缀（src/crawl_runtime/config.py env_prefix）；
       # GUARD_TEST_ALLOW_HOSTS 为文档别名（manifest/向量表），运行时读 CS_GUARD_TEST_ALLOWLIST。
-      CS_APP_ENV: ${APP_ENV:-development}
       # crawl-runtime 枚举为 dev|test|production（control-api 为 development）；
-      # development → dev 映射（compose 层兜底，避免启动失败）。
+      # APP_ENV=development 时映射为 dev（其余原样透传）。
+      CS_APP_ENV: ${CS_APP_ENV:-dev}
       CS_LOG_LEVEL: ${LOG_LEVEL:-info}
       CS_LOG_FORMAT: ${LOG_FORMAT:-json}
       CS_SERVICE_TOKEN: ${CS_SERVICE_TOKEN:-}

@@ -2,7 +2,9 @@
 
 约定（docs/06、AGENTS.md §6、compose crawl-runtime 段）：
 - ``GUARD_TEST_ALLOWLIST``：精确 ``host[:port]`` 逗号分隔，仅 ``APP_ENV∈{dev,test}`` 生效；
-  production 配置了该值则启动即拒（fail-closed）。
+  production 配置了该值则启动即拒（fail-closed）。contracts/security/url-guard-cases.json
+  与 tests/fixtures/mirror-site/manifest.json 中的 ``GUARD_TEST_ALLOW_HOSTS`` 为其文档别名
+  （语义相同），qa 测试按 ``guard.allow_hosts_env`` 注入时映射到本变量。
 - ``SERVICE_TOKEN``：``X-Service-Token`` 内网服务令牌；为空时仅 dev/test 放行（health 除外）。
 """
 

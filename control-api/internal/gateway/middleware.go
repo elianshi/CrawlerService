@@ -290,7 +290,8 @@ type IdempotencyStore interface {
 type IdempotentRecord = store.IdempotentRecord
 
 // IdempotencyMiddleware：POST 带 Idempotency-Key 时，同租户同 key 24h 内重放首次响应。
-// 响应头 Idempotent-Replay: true。scope 默认 "analyses"（由调用方注入，见 WithScope）。
+// 响应头 Idempotent-Replay: true。scope 由调用方注入（如 "analyses"）。
+// 实现：缓冲完整响应（状态 + body），首次透传并存档；命中时重放存档。
 func IdempotencyMiddleware(store IdempotencyStore, scope string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -308,29 +309,42 @@ func IdempotencyMiddleware(store IdempotencyStore, scope string) func(http.Handl
 				_, _ = w.Write(rec.Body)
 				return
 			}
-			rw := &recordingResponseWriter{header: w.Header(), status: http.StatusOK}
+			buf := new(bytes.Buffer)
+			rw := &bufferedResponseWriter{buf: buf, status: http.StatusOK}
 			next.ServeHTTP(rw, r)
 			_ = store.Put(r.Context(), tenantID, scope, key, IdempotentRecord{
 				StatusCode: rw.status,
-				Body:       rw.body.Bytes(),
+				Body:       buf.Bytes(),
 			})
+			for k, vs := range rw.header {
+				for _, v := range vs {
+					w.Header().Add(k, v)
+				}
+			}
+			w.WriteHeader(rw.status)
+			_, _ = w.Write(buf.Bytes())
 		})
 	}
 }
 
-// recordingResponseWriter 捕获状态与 body 供幂等重放。
-type recordingResponseWriter struct {
+// bufferedResponseWriter 缓冲状态与 body，供幂等重放与透传。
+type bufferedResponseWriter struct {
 	header http.Header
-	body   bytes.Buffer
+	buf    *bytes.Buffer
 	status int
 }
 
-func (rw *recordingResponseWriter) Header() http.Header { return rw.header }
-func (rw *recordingResponseWriter) WriteHeader(status int) {
+func (rw *bufferedResponseWriter) Header() http.Header {
+	if rw.header == nil {
+		rw.header = make(http.Header)
+	}
+	return rw.header
+}
+func (rw *bufferedResponseWriter) WriteHeader(status int) {
 	rw.status = status
 }
-func (rw *recordingResponseWriter) Write(p []byte) (int, error) {
-	return rw.body.Write(p)
+func (rw *bufferedResponseWriter) Write(p []byte) (int, error) {
+	return rw.buf.Write(p)
 }
 
 // ── 边缘限流 ─────────────────────────────────────────────────────────

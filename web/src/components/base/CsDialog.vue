@@ -25,9 +25,11 @@ const titleId = `cs-dialog-title-${Math.random().toString(36).slice(2, 8)}`
 
 function focusables(): HTMLElement[] {
   if (!dialogEl.value) return []
-  return [...dialogEl.value.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(
-    (el) => !el.hasAttribute('disabled'),
-  )
+  return [
+    ...dialogEl.value.querySelectorAll<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    ),
+  ].filter((el) => !el.hasAttribute('disabled'))
 }
 
 function onKeydown(event: KeyboardEvent) {
@@ -60,7 +62,11 @@ watch(
   (open) => {
     if (!open) return
     const target =
-      props.initialFocus === 'confirm' ? confirmEl.value : props.initialFocus === 'cancel' ? cancelEl.value : focusables()[0]
+      props.initialFocus === 'confirm'
+        ? confirmEl.value
+        : props.initialFocus === 'cancel'
+          ? cancelEl.value
+          : focusables()[0]
     requestAnimationFrame(() => target?.focus() ?? focusables()[0]?.focus())
   },
 )
@@ -84,7 +90,10 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
         class="w-full max-w-lg rounded-[var(--radius-lg)] bg-[var(--surface)] shadow-[var(--shadow-dialog)]"
       >
         <header class="border-b border-[var(--border)] px-5 py-4">
-          <h2 :id="titleId" class="text-[length:var(--text-md)] leading-[var(--leading-md)] font-semibold">
+          <h2
+            :id="titleId"
+            class="text-[length:var(--text-md)] leading-[var(--leading-md)] font-semibold"
+          >
             {{ props.title }}
           </h2>
         </header>

@@ -179,8 +179,14 @@ export function editableFieldToPointer(field: string, index = 0): string {
 }
 
 /** 由白名单字段构造编辑项（set / pattern 增删）。 */
-export function buildEdit(op: EditPlanOp, field: string, index: number | null, value: unknown): PlanEdit {
-  const pointer = index === null ? editableFieldToPointer(field) : editableFieldToPointer(field, index)
+export function buildEdit(
+  op: EditPlanOp,
+  field: string,
+  index: number | null,
+  value: unknown,
+): PlanEdit {
+  const pointer =
+    index === null ? editableFieldToPointer(field) : editableFieldToPointer(field, index)
   const edit: PlanEdit = { op, path: pointer }
   if (value !== undefined) edit.value = value
   return edit

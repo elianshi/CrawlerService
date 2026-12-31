@@ -41,7 +41,10 @@ const host = computed(() => {
 const budget = computed(() => props.plan.plan?.budget)
 const estimatedPages = computed(() => props.dryRun?.estimated_pages ?? null)
 const estimatedOverBudget = computed(
-  () => estimatedPages.value !== null && budget.value !== undefined && estimatedPages.value > budget.value.max_pages,
+  () =>
+    estimatedPages.value !== null &&
+    budget.value !== undefined &&
+    estimatedPages.value > budget.value.max_pages,
 )
 const estimatedCost = computed(() => props.dryRun?.estimated_llm_cost_micros ?? null)
 const costOverBudget = computed(
@@ -69,7 +72,10 @@ const dryLight = computed<DryLight>(() => {
 })
 
 const canApprove = computed(
-  () => props.plan.status === 'validated' && props.dryRun?.status === 'passed' && (props.editDraftCount ?? 0) === 0,
+  () =>
+    props.plan.status === 'validated' &&
+    props.dryRun?.status === 'passed' &&
+    (props.editDraftCount ?? 0) === 0,
 )
 
 const primaryAction = computed(() => {
@@ -95,7 +101,9 @@ function onPrimary() {
     class="sticky z-[var(--z-sticky)] flex flex-wrap items-center gap-x-5 gap-y-2 border-y border-[var(--border)] bg-[var(--surface)] px-4"
     style="top: var(--header-h); min-height: var(--subbar-h)"
   >
-    <span class="font-mono text-[length:var(--text-sm)] text-[var(--ink)]" data-testid="u2-host">{{ host }}</span>
+    <span class="font-mono text-[length:var(--text-sm)] text-[var(--ink)]" data-testid="u2-host">{{
+      host
+    }}</span>
     <span
       class="font-mono text-[length:var(--text-xs)]"
       :class="estimatedOverBudget ? 'text-[var(--warning)]' : 'text-[var(--ink-muted)]'"
@@ -107,7 +115,10 @@ function onPrimary() {
           : texts.u2.verdict.estimate(estimatedPages, budget?.max_pages ?? 0)
       }}
     </span>
-    <span class="font-mono text-[length:var(--text-xs)] text-[var(--ink-muted)]" data-testid="u2-verdict-duration">
+    <span
+      class="font-mono text-[length:var(--text-xs)] text-[var(--ink-muted)]"
+      data-testid="u2-verdict-duration"
+    >
       {{
         props.dryRun?.estimated_duration_sec
           ? texts.u2.verdict.duration(Math.round(props.dryRun.estimated_duration_sec / 60))
@@ -122,7 +133,10 @@ function onPrimary() {
       {{
         estimatedCost === null
           ? `上限 ${formatCostMicros(budget?.max_llm_cost_micros)}`
-          : texts.u2.verdict.cost(formatCostMicros(estimatedCost), formatCostMicros(budget?.max_llm_cost_micros))
+          : texts.u2.verdict.cost(
+              formatCostMicros(estimatedCost),
+              formatCostMicros(budget?.max_llm_cost_micros),
+            )
       }}
     </span>
     <span
@@ -138,7 +152,10 @@ function onPrimary() {
             : texts.u2.verdict.confidence(formatConfidence(confidence))
       }}
     </span>
-    <span v-if="highRiskCount > 0" class="font-mono text-[length:var(--text-xs)] text-[var(--warning)]">
+    <span
+      v-if="highRiskCount > 0"
+      class="font-mono text-[length:var(--text-xs)] text-[var(--warning)]"
+    >
       高风险 {{ highRiskCount }}
     </span>
     <span
@@ -182,7 +199,10 @@ function onPrimary() {
       >
         {{ primaryAction.label }}
       </CsButton>
-      <span v-else-if="!canApprove && props.plan.status === 'draft'" class="text-[length:var(--text-xs)] text-[var(--ink-faint)]">
+      <span
+        v-else-if="!canApprove && props.plan.status === 'draft'"
+        class="text-[length:var(--text-xs)] text-[var(--ink-faint)]"
+      >
         {{ texts.u2.dry.blockedApprove }}
       </span>
     </span>

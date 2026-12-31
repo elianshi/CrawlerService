@@ -136,7 +136,8 @@ function phaseSummary(index: number): string {
   if (!event) return ''
   const data = event.data as Record<string, unknown>
   const parts: string[] = []
-  if (typeof data.sitemap_urls_count === 'number') parts.push(`sitemap ${data.sitemap_urls_count} 条`)
+  if (typeof data.sitemap_urls_count === 'number')
+    parts.push(`sitemap ${data.sitemap_urls_count} 条`)
   if (typeof data.url_templates_count === 'number') parts.push(`${data.url_templates_count} 个模板`)
   if (typeof data.samples_count === 'number') parts.push(`抽样 ${data.samples_count} 页`)
   if (typeof data.site_type === 'string') parts.push(`站点类型 ${data.site_type}`)
@@ -181,14 +182,23 @@ startTimer()
   <section class="flex flex-col gap-[var(--space-4)]" data-testid="u1-progress">
     <div class="flex flex-wrap items-baseline justify-between gap-3">
       <div>
-        <p class="text-[length:var(--text-xl)] leading-[var(--leading-xl)] font-semibold" aria-live="polite">
+        <p
+          class="text-[length:var(--text-xl)] leading-[var(--leading-xl)] font-semibold"
+          aria-live="polite"
+        >
           {{ statusWord }}
         </p>
-        <p class="mt-1 font-mono text-[length:var(--text-sm)] text-[var(--ink-muted)]" aria-hidden="true">
+        <p
+          class="mt-1 font-mono text-[length:var(--text-sm)] text-[var(--ink-muted)]"
+          aria-hidden="true"
+        >
           {{ elapsedText }}
         </p>
       </div>
-      <CsBadge :tone="stream.status.value === 'reconnecting' ? 'warning' : 'success'" data-testid="u1-reconnecting">
+      <CsBadge
+        :tone="stream.status.value === 'reconnecting' ? 'warning' : 'success'"
+        data-testid="u1-reconnecting"
+      >
         {{ connectionLabel }}
       </CsBadge>
     </div>
@@ -204,7 +214,9 @@ startTimer()
           <span class="font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]">
             {{ String(index + 1).padStart(2, '0') }}
           </span>
-          <span class="text-[length:var(--text-base)] font-semibold">{{ texts.u1.progress.phases[index] }}</span>
+          <span class="text-[length:var(--text-base)] font-semibold">{{
+            texts.u1.progress.phases[index]
+          }}</span>
           <span
             :data-testid="`u1-phase-${index}-state`"
             :class="['text-[length:var(--text-sm)]', stateClass[phaseStates[index]!]]"

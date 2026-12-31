@@ -35,12 +35,25 @@ function sourceLabel(source: string): string {
       class="flex flex-wrap items-center gap-2 rounded-[var(--radius-xs)] px-2 py-1.5"
       :class="item.version === props.currentVersion ? 'bg-[var(--brand-tint)]' : ''"
     >
-      <span class="font-mono text-[length:var(--text-sm)] text-[var(--ink)]">v{{ item.version }}</span>
-      <span class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{ sourceLabel(item.source) }}</span>
-      <span v-if="item.round" class="font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]">轮 {{ item.round }}</span>
-      <span class="font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]">{{ formatDateTime(item.created_at) }}</span>
-      <span v-if="item.note" class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{ item.note }}</span>
-      <span v-if="item.version === props.currentVersion" class="text-[length:var(--text-xs)] text-[var(--brand)]">
+      <span class="font-mono text-[length:var(--text-sm)] text-[var(--ink)]"
+        >v{{ item.version }}</span
+      >
+      <span class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{
+        sourceLabel(item.source)
+      }}</span>
+      <span v-if="item.round" class="font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]"
+        >轮 {{ item.round }}</span
+      >
+      <span class="font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]">{{
+        formatDateTime(item.created_at)
+      }}</span>
+      <span v-if="item.note" class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{
+        item.note
+      }}</span>
+      <span
+        v-if="item.version === props.currentVersion"
+        class="text-[length:var(--text-xs)] text-[var(--brand)]"
+      >
         {{ texts.u2.version.current }}
       </span>
       <span class="ml-auto flex gap-2">

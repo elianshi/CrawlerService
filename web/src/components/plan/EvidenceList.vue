@@ -15,7 +15,10 @@ const props = withDefaults(
     evidence: SiteProfile['evidence']
     highlightId?: string | null
   }>(),
-  {},
+  {
+    evidence: () => [],
+    highlightId: null,
+  },
 )
 
 const METHOD_LABEL: Record<string, string> = {
@@ -67,13 +70,23 @@ function isHttpUrl(value: string | null | undefined): boolean {
       >
         {{ item.url }}
       </a>
-      <div class="mt-2 rounded-[var(--radius-xs)] bg-[var(--code-bg)] px-3 py-2" style="border-left: 2px solid var(--border-strong)">
-        <p class="text-[length:var(--text-xs)] text-[var(--ink-faint)]">{{ texts.u2.evidence.untrusted }}</p>
-        <p class="mt-1 whitespace-pre-wrap break-words font-mono text-[length:var(--text-xs)] text-[var(--code-ink)]">
+      <div
+        class="mt-2 rounded-[var(--radius-xs)] bg-[var(--code-bg)] px-3 py-2"
+        style="border-left: 2px solid var(--border-strong)"
+      >
+        <p class="text-[length:var(--text-xs)] text-[var(--ink-faint)]">
+          {{ texts.u2.evidence.untrusted }}
+        </p>
+        <p
+          class="mt-1 whitespace-pre-wrap break-words font-mono text-[length:var(--text-xs)] text-[var(--code-ink)]"
+        >
           {{ item.observed }}
         </p>
       </div>
-      <p v-if="'captured_at' in item && item.captured_at" class="mt-2 font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]">
+      <p
+        v-if="'captured_at' in item && item.captured_at"
+        class="mt-2 font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]"
+      >
         {{ formatDateTime(item.captured_at as string) }}
       </p>
     </article>

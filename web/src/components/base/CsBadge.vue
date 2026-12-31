@@ -1,8 +1,11 @@
 <script setup lang="ts">
 /** 角标/标签：tone 控制语义色（info/success/warning/danger/neutral/seal）。 */
-const props = withDefaults(defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'neutral' | 'seal' }>(), {
-  tone: 'neutral',
-})
+const props = withDefaults(
+  defineProps<{ tone?: 'info' | 'success' | 'warning' | 'danger' | 'neutral' | 'seal' }>(),
+  {
+    tone: 'neutral',
+  },
+)
 
 const toneClass: Record<string, string> = {
   info: 'bg-[var(--info-tint)] text-[var(--info)]',

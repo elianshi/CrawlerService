@@ -59,7 +59,12 @@ export const fixturePlanDetail = {
         llm_fallback: { enabled: false, max_page_ratio: 0.05, max_cost_ratio: 0.1 },
       },
       dedup: { near_dup_threshold: 0.92, simhash_bits: 64 },
-      change_detection: { etag: true, last_modified: true, content_hash: true, sitemap_lastmod: true },
+      change_detection: {
+        etag: true,
+        last_modified: true,
+        content_hash: true,
+        sitemap_lastmod: true,
+      },
     },
     page_archetypes: [
       {
@@ -103,7 +108,13 @@ export const fixturePlanDetail = {
     },
     stopping: {
       rules: [
-        { metric: 'empty_content_rate', op: 'gt', threshold: 0.25, min_samples: 10, action: 'pause_replan' },
+        {
+          metric: 'empty_content_rate',
+          op: 'gt',
+          threshold: 0.25,
+          min_samples: 10,
+          action: 'pause_replan',
+        },
       ],
       saturation: { metric: 'novelty', window_pages: 30, threshold: 0.15, min_pages: 50 },
     },
@@ -128,7 +139,9 @@ export const fixturePlanDetail = {
         method: 'sample_extract',
       },
     ],
-    risks: [{ code: 'infinite_pagination', severity: 'low', description: '文档侧栏无分页，风险低' }],
+    risks: [
+      { code: 'infinite_pagination', severity: 'low', description: '文档侧栏无分页，风险低' },
+    ],
     unknowns: [{ question: '版本化文档路径（/docs/v1/、/docs/v2/）是否都需要？' }],
   },
   dry_run: {
@@ -162,6 +175,11 @@ export const fixturePlanDetail = {
   ],
   revisions: [
     { version: 1, source: 'draft', created_at: '2026-12-31T05:02:00Z', note: 'LLM 草案' },
-    { version: 2, source: 'dry_run_fix', created_at: '2026-12-31T05:04:00Z', note: '干跑自动修订：移除不稳定选择器' },
+    {
+      version: 2,
+      source: 'dry_run_fix',
+      created_at: '2026-12-31T05:04:00Z',
+      note: '干跑自动修订：移除不稳定选择器',
+    },
   ],
 } as const

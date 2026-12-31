@@ -1,5 +1,9 @@
 import { apiGet, apiPost } from './http'
-import type { AnalysisCreatedResponse, AnalysisDetailResponse, CreateAnalysisRequest } from './types'
+import type {
+  AnalysisCreatedResponse,
+  AnalysisDetailResponse,
+  CreateAnalysisRequest,
+} from './types'
 
 /**
  * 分析接口（docs/05 §2；T-P1-12 提供实现）。
@@ -17,7 +21,10 @@ export async function createAnalysis(
   return apiPost<AnalysisCreatedResponse>('/v1/analyses', body, { idempotencyKey })
 }
 
-export async function getAnalysis(analysisId: string, signal?: AbortSignal): Promise<AnalysisDetailResponse> {
+export async function getAnalysis(
+  analysisId: string,
+  signal?: AbortSignal,
+): Promise<AnalysisDetailResponse> {
   if (USE_FIXTURE) return fixtureDetail(analysisId)
   return apiGet<AnalysisDetailResponse>(`/v1/analyses/${analysisId}`, undefined, signal)
 }

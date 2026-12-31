@@ -14,7 +14,13 @@ withDefaults(
     noEvidence?: boolean
     fieldPath?: string
   }>(),
-  {},
+  {
+    label: '',
+    mono: false,
+    source: undefined,
+    noEvidence: false,
+    fieldPath: undefined,
+  },
 )
 
 const sourceLabel: Record<string, string> = {
@@ -26,7 +32,10 @@ const sourceLabel: Record<string, string> = {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-[var(--border)] py-2 last:border-b-0" :data-testid="fieldPath ? `u2-field-${fieldPath}` : undefined">
+  <div
+    class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-[var(--border)] py-2 last:border-b-0"
+    :data-testid="fieldPath ? `u2-field-${fieldPath}` : undefined"
+  >
     <span class="min-w-32 text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{ label }}</span>
     <span
       :class="[
@@ -36,7 +45,10 @@ const sourceLabel: Record<string, string> = {
     >
       <slot />
     </span>
-    <span v-if="source" class="rounded-[var(--radius-xs)] bg-[var(--surface-2)] px-1.5 text-[length:var(--text-xs)] text-[var(--ink-muted)]">
+    <span
+      v-if="source"
+      class="rounded-[var(--radius-xs)] bg-[var(--surface-2)] px-1.5 text-[length:var(--text-xs)] text-[var(--ink-muted)]"
+    >
       {{ sourceLabel[source] }}
     </span>
     <span v-if="noEvidence" class="text-[length:var(--text-xs)] text-[var(--warning)]">

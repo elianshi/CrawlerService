@@ -41,11 +41,16 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div ref="listEl" role="tablist" class="flex gap-1 border-b border-[var(--border)]" @keydown="onKeydown">
+  <div
+    ref="listEl"
+    role="tablist"
+    class="flex gap-1 border-b border-[var(--border)]"
+    @keydown="onKeydown"
+  >
     <button
       v-for="tab in props.tabs"
-      :key="tab.id"
       :id="`tab-${tab.id}`"
+      :key="tab.id"
       :data-tab="tab.id"
       type="button"
       role="tab"

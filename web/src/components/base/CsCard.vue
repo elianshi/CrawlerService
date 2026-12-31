@@ -6,7 +6,7 @@ const props = withDefaults(
     subtitle?: string
     as?: 'section' | 'div' | 'article'
   }>(),
-  { as: 'section' },
+  { title: undefined, subtitle: undefined, as: 'section' },
 )
 </script>
 
@@ -20,8 +20,12 @@ const props = withDefaults(
       class="flex items-start justify-between gap-3 border-b border-[var(--border)] px-4 py-3"
     >
       <div>
-        <h2 v-if="title" class="text-[length:var(--text-lg)] leading-[var(--leading-lg)]">{{ title }}</h2>
-        <p v-if="subtitle" class="mt-1 text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{ subtitle }}</p>
+        <h2 v-if="title" class="text-[length:var(--text-lg)] leading-[var(--leading-lg)]">
+          {{ title }}
+        </h2>
+        <p v-if="subtitle" class="mt-1 text-[length:var(--text-sm)] text-[var(--ink-muted)]">
+          {{ subtitle }}
+        </p>
       </div>
       <div v-if="$slots.actions" class="flex shrink-0 items-center gap-2">
         <slot name="actions" />

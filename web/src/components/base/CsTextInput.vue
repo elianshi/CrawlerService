@@ -20,6 +20,14 @@ const props = withDefaults(
     invalid: false,
     mono: false,
     disabled: false,
+    modelValue: '',
+    id: undefined,
+    placeholder: undefined,
+    describedBy: undefined,
+    autocomplete: undefined,
+    inputMode: undefined,
+    spellcheck: undefined,
+    maxlength: undefined,
   },
 )
 

@@ -15,7 +15,9 @@ const session = useSessionStore()
       style="max-width: var(--content-max)"
     >
       <RouterLink to="/" class="cs-focus flex items-baseline gap-2 rounded-[var(--radius-xs)]">
-        <span class="font-mono text-[length:var(--text-sm)] tracking-[var(--tracking-wide)] text-[var(--ink-faint)]">
+        <span
+          class="font-mono text-[length:var(--text-sm)] tracking-[var(--tracking-wide)] text-[var(--ink-faint)]"
+        >
           CRAWLERSERVICE
         </span>
         <span class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">CONSOLE</span>

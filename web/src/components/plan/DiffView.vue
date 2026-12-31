@@ -27,7 +27,13 @@ function changeText(value: unknown): string {
 </script>
 
 <template>
-  <CsDialog :open="props.open" :title="`与 v${props.compareTo ?? ''} 的差异`" initial-focus="cancel" data-testid="u2-diff-dialog" @close="emit('close')">
+  <CsDialog
+    :open="props.open"
+    :title="`与 v${props.compareTo ?? ''} 的差异`"
+    initial-focus="cancel"
+    data-testid="u2-diff-dialog"
+    @close="emit('close')"
+  >
     <template #actions>
       <CsButton variant="primary" @click="emit('close')">关闭</CsButton>
     </template>
@@ -37,21 +43,35 @@ function changeText(value: unknown): string {
         <template v-if="props.revision.note"> · {{ props.revision.note }}</template>
       </p>
       <ul class="flex flex-col gap-2">
-        <li v-for="change in changes" :key="change.path" class="rounded-[var(--radius-xs)] border border-[var(--border)] p-2">
-          <code class="block font-mono text-[length:var(--text-xs)] text-[var(--ink-muted)]">{{ change.path }}</code>
+        <li
+          v-for="change in changes"
+          :key="change.path"
+          class="rounded-[var(--radius-xs)] border border-[var(--border)] p-2"
+        >
+          <code class="block font-mono text-[length:var(--text-xs)] text-[var(--ink-muted)]">{{
+            change.path
+          }}</code>
           <p class="mt-1 text-[length:var(--text-sm)]">
-            <span class="rounded-[var(--radius-xs)] bg-[var(--diff-del-bg)] px-1 font-mono text-[length:var(--text-xs)] text-[var(--diff-del-ink)] line-through">
+            <span
+              class="rounded-[var(--radius-xs)] bg-[var(--diff-del-bg)] px-1 font-mono text-[length:var(--text-xs)] text-[var(--diff-del-ink)] line-through"
+            >
               {{ changeText(change.old_value) }}
             </span>
             <span class="mx-1 text-[var(--ink-faint)]">→</span>
-            <span class="rounded-[var(--radius-xs)] bg-[var(--diff-add-bg)] px-1 font-mono text-[length:var(--text-xs)] text-[var(--diff-add-ink)]">
+            <span
+              class="rounded-[var(--radius-xs)] bg-[var(--diff-add-bg)] px-1 font-mono text-[length:var(--text-xs)] text-[var(--diff-add-ink)]"
+            >
               {{ changeText(change.new_value) }}
             </span>
           </p>
-          <p v-if="change.reason" class="mt-1 text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{ change.reason }}</p>
+          <p v-if="change.reason" class="mt-1 text-[length:var(--text-sm)] text-[var(--ink-muted)]">
+            {{ change.reason }}
+          </p>
         </li>
       </ul>
-      <p v-if="changes.length === 0" class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">该版本没有逐项差异记录。</p>
+      <p v-if="changes.length === 0" class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">
+        该版本没有逐项差异记录。
+      </p>
     </div>
   </CsDialog>
 </template>

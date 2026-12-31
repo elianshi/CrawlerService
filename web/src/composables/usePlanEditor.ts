@@ -1,5 +1,11 @@
 import { computed, reactive, ref, watch } from 'vue'
-import { buildEdit, editableFieldToPointer, type EditPlanOp, type PlanDetailResponse, type PlanEdit } from '../api/types'
+import {
+  buildEdit,
+  editableFieldToPointer,
+  type EditPlanOp,
+  type PlanDetailResponse,
+  type PlanEdit,
+} from '../api/types'
 
 /**
  * 白名单编辑草稿（T-P1-28 / US-4）。
@@ -12,7 +18,7 @@ import { buildEdit, editableFieldToPointer, type EditPlanOp, type PlanDetailResp
 export type EditDraftEntry = {
   field: string
   index: number | null
-  op: PlanEditOp
+  op: EditPlanOp
   oldValue: unknown
   newValue: unknown
   /** pattern 类操作的 reason（include/exclude 模式需要理由） */
@@ -32,7 +38,8 @@ export function usePlanEditor(options: UsePlanEditorOptions) {
 
   const key = (field: string, index: number | null) => `${field}@${index ?? '*'}`
 
-  const isEditable = (field: string): boolean => (options.plan()?.editable_fields ?? []).includes(field)
+  const isEditable = (field: string): boolean =>
+    (options.plan()?.editable_fields ?? []).some((item: string) => item === field)
 
   const entries = computed(() => [...drafts.values()])
   const count = computed(() => drafts.size)
@@ -45,7 +52,13 @@ export function usePlanEditor(options: UsePlanEditorOptions) {
     return readPointer(plan as unknown as Record<string, unknown>, pointer)
   }
 
-  function setDraft(field: string, index: number | null, op: PlanEditOp, newValue: unknown, reason?: string) {
+  function setDraft(
+    field: string,
+    index: number | null,
+    op: EditPlanOp,
+    newValue: unknown,
+    reason?: string,
+  ) {
     const entry: EditDraftEntry = {
       field,
       index,
@@ -70,11 +83,24 @@ export function usePlanEditor(options: UsePlanEditorOptions) {
 
   function toEdits(): PlanEdit[] {
     return entries.value.map((entry) => {
-      if (entry.op === 'add_exclude_pattern' || entry.op === 'remove_exclude_pattern' || entry.op === 'add_include_pattern' || entry.op === 'remove_include_pattern') {
-        const value =
-          entry.op.startsWith('add')
-            ? { pattern: String((entry.newValue as { pattern?: string })?.pattern ?? entry.newValue ?? ''), reason: entry.reason ?? '' }
-            : { pattern: String((entry.oldValue as { pattern?: string })?.pattern ?? entry.newValue ?? '') }
+      if (
+        entry.op === 'add_exclude_pattern' ||
+        entry.op === 'remove_exclude_pattern' ||
+        entry.op === 'add_include_pattern' ||
+        entry.op === 'remove_include_pattern'
+      ) {
+        const value = entry.op.startsWith('add')
+          ? {
+              pattern: String(
+                (entry.newValue as { pattern?: string })?.pattern ?? entry.newValue ?? '',
+              ),
+              reason: entry.reason ?? '',
+            }
+          : {
+              pattern: String(
+                (entry.oldValue as { pattern?: string })?.pattern ?? entry.newValue ?? '',
+              ),
+            }
         return buildEdit(entry.op, entry.field, entry.index, value)
       }
       return buildEdit('set', entry.field, entry.index, entry.newValue)

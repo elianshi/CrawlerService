@@ -130,7 +130,8 @@ export const texts = {
     },
     approve: {
       dialogTitle: '批准计划并冻结？',
-      dialogBody: '批准后将生成任务可执行的冻结版本，不可再直接编辑；如要修改，需创建新版本并重新干跑。',
+      dialogBody:
+        '批准后将生成任务可执行的冻结版本，不可再直接编辑；如要修改，需创建新版本并重新干跑。',
       confirm: '确认批准',
       noteLabel: '备注（可选）',
     },
@@ -140,7 +141,8 @@ export const texts = {
     },
     edit: {
       draftBar: (count: number) => `已修改 ${count} 项`,
-      conflict: (version: number) => `计划已被更新（当前 v${version}），已为你加载最新版本；请重新修改。`,
+      conflict: (version: number) =>
+        `计划已被更新（当前 v${version}），已为你加载最新版本；请重新修改。`,
       notEditable: (fields: string) => `仅以下字段可编辑：${fields}`,
       lockedHint: '已批准的版本不可直接修改，将创建新版本并重新干跑。',
     },
@@ -174,7 +176,13 @@ export const texts = {
       versions: '版本历史',
     },
     tabs: { evidence: '证据', dryrun: '干跑', versions: '版本' },
-    dryTab: { checks: '检查项', estimate: '估算', repairs: '自动修订记录', sampleYield: '抽样产出', notRun: '尚未干跑' },
+    dryTab: {
+      checks: '检查项',
+      estimate: '估算',
+      repairs: '自动修订记录',
+      sampleYield: '抽样产出',
+      notRun: '尚未干跑',
+    },
     locked: (version: number) => `已批准并锁定 · 任务启动时冻结为 v${version}`,
   },
 } as const

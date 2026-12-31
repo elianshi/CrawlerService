@@ -31,7 +31,12 @@ const statusBadge = computed(() => {
   if (props.running) return { tone: 'warning' as const, label: texts.u2.dry.running }
   switch (props.dryRun?.status) {
     case 'passed':
-      return { tone: 'success' as const, label: texts.u2.dry.passed(props.revisions.filter((r) => r.source === 'dry_run_fix').length) }
+      return {
+        tone: 'success' as const,
+        label: texts.u2.dry.passed(
+          props.revisions.filter((r) => r.source === 'dry_run_fix').length,
+        ),
+      }
     case 'failed':
       return { tone: 'danger' as const, label: texts.u2.dry.failed }
     case 'running':
@@ -63,30 +68,52 @@ function changeText(value: unknown): string {
 
     <template v-if="props.dryRun">
       <section>
-        <h3 class="mb-2 text-[length:var(--text-sm)] font-medium text-[var(--ink-muted)]">{{ texts.u2.dryTab.checks }}</h3>
+        <h3 class="mb-2 text-[length:var(--text-sm)] font-medium text-[var(--ink-muted)]">
+          {{ texts.u2.dryTab.checks }}
+        </h3>
         <ol class="flex flex-col gap-1">
           <li
             v-for="check in props.dryRun.checks ?? []"
             :key="check.check_id"
             :data-testid="`u2-dry-check-${check.check_id}`"
             class="rounded-[var(--radius-xs)] px-2 py-1"
-            :class="check.status === 'failed' ? 'bg-[var(--danger-tint)]' : check.status === 'requires_human' ? 'bg-[var(--warning-tint)]' : ''"
+            :class="
+              check.status === 'failed'
+                ? 'bg-[var(--danger-tint)]'
+                : check.status === 'requires_human'
+                  ? 'bg-[var(--warning-tint)]'
+                  : ''
+            "
           >
             <div class="flex items-baseline gap-2">
               <span
-                :class="check.status === 'passed' ? 'text-[var(--success)]' : check.status === 'failed' ? 'text-[var(--danger)]' : 'text-[var(--warning)]'"
+                :class="
+                  check.status === 'passed'
+                    ? 'text-[var(--success)]'
+                    : check.status === 'failed'
+                      ? 'text-[var(--danger)]'
+                      : 'text-[var(--warning)]'
+                "
               >
                 {{ check.status === 'passed' ? '✓' : check.status === 'failed' ? '✕' : '!' }}
               </span>
-              <span class="text-[length:var(--text-base)]">{{ CHECK_LABEL[check.check_id] ?? check.check_id }}</span>
-              <span v-if="check.detail" class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{ check.detail }}</span>
+              <span class="text-[length:var(--text-base)]">{{
+                CHECK_LABEL[check.check_id] ?? check.check_id
+              }}</span>
+              <span
+                v-if="check.detail"
+                class="text-[length:var(--text-sm)] text-[var(--ink-muted)]"
+                >{{ check.detail }}</span
+              >
             </div>
           </li>
         </ol>
       </section>
 
       <section data-testid="u2-dry-estimate">
-        <h3 class="mb-2 text-[length:var(--text-sm)] font-medium text-[var(--ink-muted)]">{{ texts.u2.dryTab.estimate }}</h3>
+        <h3 class="mb-2 text-[length:var(--text-sm)] font-medium text-[var(--ink-muted)]">
+          {{ texts.u2.dryTab.estimate }}
+        </h3>
         <dl class="grid grid-cols-2 gap-2 font-mono text-[length:var(--text-sm)] text-[var(--ink)]">
           <dt class="text-[var(--ink-muted)]">页数</dt>
           <dd>{{ props.dryRun.estimated_pages ?? '—' }}</dd>
@@ -96,9 +123,15 @@ function changeText(value: unknown): string {
           <dd>{{ formatCostMicros(props.dryRun.estimated_llm_cost_micros) }}</dd>
         </dl>
         <div v-if="props.dryRun.sample_yield?.length" class="mt-3">
-          <h4 class="mb-1 text-[length:var(--text-sm)] font-medium text-[var(--ink-muted)]">{{ texts.u2.dryTab.sampleYield }}</h4>
+          <h4 class="mb-1 text-[length:var(--text-sm)] font-medium text-[var(--ink-muted)]">
+            {{ texts.u2.dryTab.sampleYield }}
+          </h4>
           <ul class="flex flex-col gap-1">
-            <li v-for="sample in props.dryRun.sample_yield" :key="sample.url" class="font-mono text-[length:var(--text-xs)] text-[var(--ink)]">
+            <li
+              v-for="sample in props.dryRun.sample_yield"
+              :key="sample.url"
+              class="font-mono text-[length:var(--text-xs)] text-[var(--ink)]"
+            >
               {{ sample.url }} · {{ sample.markdown_chars }} 字 · 质量 {{ sample.quality }}
             </li>
           </ul>
@@ -106,7 +139,9 @@ function changeText(value: unknown): string {
       </section>
     </template>
 
-    <p v-else-if="!props.running" class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">{{ texts.u2.dryTab.notRun }}</p>
+    <p v-else-if="!props.running" class="text-[length:var(--text-sm)] text-[var(--ink-muted)]">
+      {{ texts.u2.dryTab.notRun }}
+    </p>
 
     <section v-if="repairRounds.length">
       <h3 class="mb-2 text-[length:var(--text-sm)] font-medium text-[var(--ink-muted)]">
@@ -124,16 +159,28 @@ function changeText(value: unknown): string {
             <template v-if="round.note"> · {{ round.note }}</template>
           </p>
           <ul class="mt-1 flex flex-col gap-1">
-            <li v-for="change in round.changes" :key="change.path" class="text-[length:var(--text-sm)]">
-              <code class="font-mono text-[length:var(--text-xs)] text-[var(--ink-muted)]">{{ change.path }}</code>
-              <span class="ml-2 rounded-[var(--radius-xs)] bg-[var(--diff-del-bg)] px-1 font-mono text-[length:var(--text-xs)] text-[var(--diff-del-ink)] line-through">
+            <li
+              v-for="change in round.changes"
+              :key="change.path"
+              class="text-[length:var(--text-sm)]"
+            >
+              <code class="font-mono text-[length:var(--text-xs)] text-[var(--ink-muted)]">{{
+                change.path
+              }}</code>
+              <span
+                class="ml-2 rounded-[var(--radius-xs)] bg-[var(--diff-del-bg)] px-1 font-mono text-[length:var(--text-xs)] text-[var(--diff-del-ink)] line-through"
+              >
                 {{ changeText(change.old_value) }}
               </span>
               <span class="mx-1 text-[var(--ink-faint)]">→</span>
-              <span class="rounded-[var(--radius-xs)] bg-[var(--diff-add-bg)] px-1 font-mono text-[length:var(--text-xs)] text-[var(--diff-add-ink)]">
+              <span
+                class="rounded-[var(--radius-xs)] bg-[var(--diff-add-bg)] px-1 font-mono text-[length:var(--text-xs)] text-[var(--diff-add-ink)]"
+              >
                 {{ changeText(change.new_value) }}
               </span>
-              <span v-if="change.reason" class="ml-2 text-[var(--ink-muted)]">{{ change.reason }}</span>
+              <span v-if="change.reason" class="ml-2 text-[var(--ink-muted)]">{{
+                change.reason
+              }}</span>
             </li>
           </ul>
         </li>

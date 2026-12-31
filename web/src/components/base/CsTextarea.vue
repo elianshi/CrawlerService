@@ -11,7 +11,16 @@ const props = withDefaults(
     maxlength?: number
     disabled?: boolean
   }>(),
-  { rows: 3, invalid: false, disabled: false },
+  {
+    modelValue: '',
+    id: undefined,
+    rows: 3,
+    placeholder: undefined,
+    invalid: false,
+    describedBy: undefined,
+    maxlength: undefined,
+    disabled: false,
+  },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
@@ -37,7 +46,11 @@ const emit = defineEmits<{ 'update:modelValue': [string] }>()
     <p
       v-if="props.maxlength"
       class="self-end text-[length:var(--text-xs)] leading-[var(--leading-xs)]"
-      :class="props.modelValue.length >= props.maxlength ? 'text-[var(--warning)]' : 'text-[var(--ink-faint)]'"
+      :class="
+        props.modelValue.length >= props.maxlength
+          ? 'text-[var(--warning)]'
+          : 'text-[var(--ink-faint)]'
+      "
     >
       {{ props.modelValue.length }} / {{ props.maxlength }}
     </p>

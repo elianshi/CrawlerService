@@ -27,7 +27,12 @@ mkdirSync(outDir, { recursive: true })
 const openapiOut = resolve(outDir, 'openapi.d.ts')
 execFileSync(
   process.execPath,
-  [resolve(webRoot, 'node_modules/openapi-typescript/bin/cli.js'), contracts.openapi, '-o', openapiOut],
+  [
+    resolve(webRoot, 'node_modules/openapi-typescript/bin/cli.js'),
+    contracts.openapi,
+    '-o',
+    openapiOut,
+  ],
   { stdio: 'inherit', cwd: webRoot },
 )
 
@@ -87,7 +92,7 @@ function tsType(schema, defs, depth = 0) {
   if (Array.isArray(schema.allOf)) {
     const parts = schema.allOf.map((s) => tsType(s, defs, depth + 1))
     const unique = [...new Set(parts.filter((p) => p !== 'unknown' && p !== 'null'))]
-    return unique.length ? (unique.length === 1 ? (unique[0]) : `(${unique.join(' & ')})`) : 'unknown'
+    return unique.length ? (unique.length === 1 ? unique[0] : `(${unique.join(' & ')})`) : 'unknown'
   }
   switch (schema.type) {
     case 'string':
@@ -151,7 +156,8 @@ function emitSchemaFile(schema, rootName, header) {
   // 根类型：剥掉 schema 自身元数据键（$defs/$id/title/description 等），只保留数据属性
   const rootSchema = { ...schema }
   for (const key of Object.keys(defs)) delete rootSchema[key]
-  for (const key of ['$id', '$schema', '$defs', 'definitions', 'title', 'description']) delete rootSchema[key]
+  for (const key of ['$id', '$schema', '$defs', 'definitions', 'title', 'description'])
+    delete rootSchema[key]
   const root = tsType(rootSchema, defs)
   const rootBlock = root.includes('\n')
     ? `export type ${rootName} = ${indent(root)}`

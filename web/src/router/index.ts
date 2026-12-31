@@ -42,5 +42,6 @@ export const router = createRouter({
 
 router.afterEach((to) => {
   const title = to.meta.title
-  document.title = typeof title === 'string' && title ? `${title} · CrawlerService` : 'CrawlerService 控制台'
+  document.title =
+    typeof title === 'string' && title ? `${title} · CrawlerService` : 'CrawlerService 控制台'
 })

@@ -15,10 +15,15 @@ export const useAnalysisStore = defineStore('analyses', () => {
   const lastSeq = ref(0)
 
   const isReady = computed(() => detail.value?.status === 'ready')
-  const isFailed = computed(() => detail.value?.status === 'failed' || detail.value?.status === 'cancelled')
+  const isFailed = computed(
+    () => detail.value?.status === 'failed' || detail.value?.status === 'cancelled',
+  )
   const latestPlan = computed(() => detail.value?.latest_plan ?? null)
 
-  async function load(analysisId: string, signal?: AbortSignal): Promise<AnalysisDetailResponse | null> {
+  async function load(
+    analysisId: string,
+    signal?: AbortSignal,
+  ): Promise<AnalysisDetailResponse | null> {
     loading.value = true
     error.value = null
     try {

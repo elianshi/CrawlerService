@@ -123,7 +123,7 @@ class MirrorSiteHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         with MirrorSiteHandler.lock:
             MirrorSiteHandler.access_log.append((self.command or "GET", self.path))
-        route = MirrorSiteHandler.routes.get(self.path)
+        route = self.routes.get(self.path)  # type: ignore[attr-defined]  # 子类注入
         if route is None:
             self.send_response(404)
             self.end_headers()
@@ -143,11 +143,19 @@ class MirrorSiteHandler(BaseHTTPRequestHandler):
 
 
 class MirrorSite:
-    """起停本地镜像站（127.0.0.1:随机端口）；routes 为可变共享表。"""
+    """起停本地镜像站（127.0.0.1:随机端口）；routes 为可变共享表。
+
+    访问日志按实例隔离（每站独立 handler 子类与 log 列表）。
+    """
 
     def __init__(self, routes: dict[str, tuple[int, str, dict[str, str], bytes]] | None = None) -> None:
         self.routes = routes or {}
-        handler = type("H", (MirrorSiteHandler,), {"routes": self.routes})
+        self._access_log: list[tuple[str, str]] = []
+        handler = type(
+            "H",
+            (MirrorSiteHandler,),
+            {"routes": self.routes, "access_log": self._access_log},
+        )
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
         self.port: int = self._server.server_address[1]  # type: ignore[union-attr]
@@ -161,7 +169,7 @@ class MirrorSite:
 
     def access_log(self) -> list[tuple[str, str]]:
         with MirrorSiteHandler.lock:
-            return list(MirrorSiteHandler.access_log)
+            return list(self._access_log)
 
     def start(self) -> MirrorSite:
         self._thread.start()

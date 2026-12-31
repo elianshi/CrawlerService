@@ -46,7 +46,7 @@ watch(
   () => {
     if (!entry.value) {
       editing.value = false
-      draftValue.value = oldValue.value
+      draftValue.value = display(oldValue.value)
     }
   },
 )
@@ -68,7 +68,9 @@ function commit() {
         : ('add_include_pattern' as const)
       : ('set' as const)
   const value =
-    kind.value === 'patterns' ? { pattern: patternDraft.value, reason: reasonDraft.value } : draftValue.value
+    kind.value === 'patterns'
+      ? { pattern: patternDraft.value, reason: reasonDraft.value }
+      : draftValue.value
   props.editor.setDraft(props.field, props.index ?? null, op, value, reasonDraft.value || undefined)
   editing.value = false
 }
@@ -87,13 +89,25 @@ function display(value: unknown): string {
 </script>
 
 <template>
-  <PlanFieldRow :label="props.label" :mono="props.mono ?? true" :field-path="props.field" :source="entry ? 'human' : 'model'">
+  <PlanFieldRow
+    :label="props.label"
+    :mono="props.mono ?? true"
+    :field-path="props.field"
+    :source="entry ? 'human' : 'model'"
+  >
     <template v-if="!editing || !isEditable">
       {{ display(oldValue) }}
-      <span v-if="props.unit" class="ml-1 text-[length:var(--text-xs)] text-[var(--ink-faint)]">{{ props.unit }}</span>
+      <span v-if="props.unit" class="ml-1 text-[length:var(--text-xs)] text-[var(--ink-faint)]">{{
+        props.unit
+      }}</span>
     </template>
     <template v-else-if="kind === 'number'">
-      <CsTextInput v-model="draftValue" type="number" input-mode="numeric" :data-testid="`u2-field-${props.field}-input`" />
+      <CsTextInput
+        v-model="draftValue"
+        type="number"
+        input-mode="numeric"
+        :data-testid="`u2-field-${props.field}-input`"
+      />
     </template>
     <template v-else-if="kind === 'boolean'">
       <select
@@ -110,12 +124,19 @@ function display(value: unknown): string {
         class="cs-focus rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-1 font-mono text-[length:var(--text-sm)]"
         :data-testid="`u2-field-${props.field}-select`"
       >
-        <option v-for="option in props.options" :key="option.value" :value="option.value">{{ option.label }}</option>
+        <option v-for="option in props.options" :key="option.value" :value="option.value">
+          {{ option.label }}
+        </option>
       </select>
     </template>
     <template v-else-if="kind === 'patterns'">
       <div class="flex flex-col gap-1">
-        <CsTextInput v-model="patternDraft" mono placeholder="^/docs/" :data-testid="`u2-field-${props.field}-pattern`" />
+        <CsTextInput
+          v-model="patternDraft"
+          mono
+          placeholder="^/docs/"
+          :data-testid="`u2-field-${props.field}-pattern`"
+        />
         <CsTextInput v-model="reasonDraft" placeholder="理由（可选）" />
       </div>
     </template>

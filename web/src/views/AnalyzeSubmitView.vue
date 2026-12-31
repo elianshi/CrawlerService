@@ -68,7 +68,9 @@ const urlError = computed(() => {
   return null
 })
 
-const intentError = computed(() => (form.intent.length > INTENT_MAX ? texts.u1.intent.errTooLong : null))
+const intentError = computed(() =>
+  form.intent.length > INTENT_MAX ? texts.u1.intent.errTooLong : null,
+)
 const maxPagesError = computed(() => {
   if (form.maxPages === '') return null
   const value = Number(form.maxPages)
@@ -83,11 +85,20 @@ const budgetError = computed(() => {
 })
 
 const canSubmit = computed(
-  () => !urlError.value && !intentError.value && !maxPagesError.value && !budgetError.value && form.url.trim() !== '',
+  () =>
+    !urlError.value &&
+    !intentError.value &&
+    !maxPagesError.value &&
+    !budgetError.value &&
+    form.url.trim() !== '',
 )
 
 const advancedSummary = computed(() => {
-  const lang = form.autoLanguage ? '自动' : form.languages.length ? form.languages.join('+') : '未选'
+  const lang = form.autoLanguage
+    ? '自动'
+    : form.languages.length
+      ? form.languages.join('+')
+      : '未选'
   const pages = form.maxPages === '' ? '默认' : `${form.maxPages} 页`
   const cost = form.budgetUsd === '' ? '$0.10' : `$${Number(form.budgetUsd).toFixed(2)}`
   return texts.u1.adv.dynamic([`语言 ${lang}`, `页数上限 ${pages}`, `LLM 预算 ${cost}`])
@@ -132,9 +143,12 @@ async function submit() {
   const options: NonNullable<CreateAnalysisRequest['options']> = { auto_approve: false }
   if (!form.autoLanguage && form.languages.length) options.language_hints = [...form.languages]
   if (form.maxPages !== '') options.max_pages = Number(form.maxPages)
-  if (form.budgetUsd !== '') options.max_llm_cost_micros = Math.round(Number(form.budgetUsd) * 1_000_000)
+  if (form.budgetUsd !== '')
+    options.max_llm_cost_micros = Math.round(Number(form.budgetUsd) * 1_000_000)
   const hasOptions =
-    options.language_hints !== undefined || options.max_pages !== undefined || options.max_llm_cost_micros !== undefined
+    options.language_hints !== undefined ||
+    options.max_pages !== undefined ||
+    options.max_llm_cost_micros !== undefined
   if (hasOptions) body.options = options
 
   try {
@@ -168,16 +182,19 @@ function newIdempotencyKey(): string {
     ? crypto.randomUUID()
     : `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
-
 </script>
 
 <template>
   <div class="py-[var(--space-8)]">
     <div class="w-full max-w-[720px]">
-      <p class="font-mono text-[length:var(--text-xs)] tracking-[var(--tracking-wide)] text-[var(--ink-faint)]">
+      <p
+        class="font-mono text-[length:var(--text-xs)] tracking-[var(--tracking-wide)] text-[var(--ink-faint)]"
+      >
         {{ texts.u1.eyebrow }}
       </p>
-      <h1 class="mt-2 text-[length:var(--text-2xl)] leading-[var(--leading-2xl)]">{{ texts.u1.title }}</h1>
+      <h1 class="mt-2 text-[length:var(--text-2xl)] leading-[var(--leading-2xl)]">
+        {{ texts.u1.title }}
+      </h1>
       <p class="mt-2 max-w-[var(--measure)] text-[var(--ink-muted)]">{{ texts.u1.subtitle }}</p>
 
       <form class="mt-[var(--space-7)] flex flex-col gap-[var(--space-6)]" @submit.prevent="submit">
@@ -196,7 +213,7 @@ function newIdempotencyKey(): string {
             type="url"
             input-mode="url"
             autocomplete="off"
-            spellcheck="false"
+            :spellcheck="false"
             :placeholder="texts.u1.url.placeholder"
             :invalid="Boolean(urlError)"
             :described-by="urlError ? 'u1-url-error' : 'u1-url-help'"
@@ -204,12 +221,22 @@ function newIdempotencyKey(): string {
             @blur="urlTouched = true"
             @keydown.enter.prevent="submit"
           />
-          <p v-if="urlError" id="u1-url-error" data-testid="u1-url-error" class="text-[length:var(--text-sm)] text-[var(--danger)]">
+          <p
+            v-if="urlError"
+            id="u1-url-error"
+            data-testid="u1-url-error"
+            class="text-[length:var(--text-sm)] text-[var(--danger)]"
+          >
             {{ urlError }}
           </p>
         </CsField>
 
-        <CsField :label="texts.u1.intent.label" :hint="texts.u1.intent.help" for-id="u1-intent" hint-id="u1-intent-help">
+        <CsField
+          :label="texts.u1.intent.label"
+          :hint="texts.u1.intent.help"
+          for-id="u1-intent"
+          hint-id="u1-intent-help"
+        >
           <CsTextarea
             id="u1-intent"
             v-model="form.intent"
@@ -220,7 +247,9 @@ function newIdempotencyKey(): string {
             described-by="u1-intent-help"
             @keydown="onIntentKeydown"
           />
-          <p v-if="intentError" class="text-[length:var(--text-sm)] text-[var(--danger)]">{{ intentError }}</p>
+          <p v-if="intentError" class="text-[length:var(--text-sm)] text-[var(--danger)]">
+            {{ intentError }}
+          </p>
         </CsField>
 
         <div class="rounded-[var(--radius-sm)] border border-[var(--border)]">
@@ -238,11 +267,21 @@ function newIdempotencyKey(): string {
                 {{ advancedSummary }}
               </span>
             </span>
-            <span aria-hidden="true" class="transition-transform duration-[var(--dur-2)]" :class="advancedOpen ? 'rotate-180' : ''">▾</span>
+            <span
+              aria-hidden="true"
+              class="transition-transform duration-[var(--dur-2)]"
+              :class="advancedOpen ? 'rotate-180' : ''"
+              >▾</span
+            >
           </button>
-          <div v-show="advancedOpen" class="grid gap-[var(--space-5)] border-t border-[var(--border)] px-4 py-4 md:grid-cols-2">
+          <div
+            v-show="advancedOpen"
+            class="grid gap-[var(--space-5)] border-t border-[var(--border)] px-4 py-4 md:grid-cols-2"
+          >
             <fieldset class="flex flex-col gap-2">
-              <legend class="text-[length:var(--text-base)] font-medium">{{ texts.u1.adv.langLabel }}</legend>
+              <legend class="text-[length:var(--text-base)] font-medium">
+                {{ texts.u1.adv.langLabel }}
+              </legend>
               <CsCheckbox
                 :model-value="form.autoLanguage"
                 data-testid="u1-lang-auto"
@@ -252,8 +291,8 @@ function newIdempotencyKey(): string {
               </CsCheckbox>
               <CsCheckbox
                 v-for="option in LANGUAGE_OPTIONS"
-                :key="option.value"
                 :id="`u1-lang-${option.value}`"
+                :key="option.value"
                 :model-value="form.languages.includes(option.value)"
                 :data-testid="`u1-lang-${option.value}`"
                 @update:model-value="toggleLanguage(option.value, $event)"
@@ -277,7 +316,11 @@ function newIdempotencyKey(): string {
                 :invalid="Boolean(maxPagesError)"
                 :described-by="maxPagesError ? 'u1-max-pages-error' : 'u1-max-pages-help'"
               />
-              <p v-if="maxPagesError" id="u1-max-pages-error" class="text-[length:var(--text-sm)] text-[var(--danger)]">
+              <p
+                v-if="maxPagesError"
+                id="u1-max-pages-error"
+                class="text-[length:var(--text-sm)] text-[var(--danger)]"
+              >
                 {{ maxPagesError }}
               </p>
             </CsField>
@@ -297,14 +340,18 @@ function newIdempotencyKey(): string {
                 :invalid="Boolean(budgetError)"
                 :described-by="budgetError ? 'u1-llm-budget-error' : 'u1-llm-budget-help'"
               />
-              <p v-if="budgetError" class="text-[length:var(--text-sm)] text-[var(--danger)]">{{ budgetError }}</p>
+              <p v-if="budgetError" class="text-[length:var(--text-sm)] text-[var(--danger)]">
+                {{ budgetError }}
+              </p>
             </CsField>
           </div>
         </div>
 
         <CsErrorSummary v-if="submitError" :error="submitError" title="提交被拒" />
 
-        <div class="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-[var(--space-4)]">
+        <div
+          class="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-[var(--space-4)]"
+        >
           <p v-if="!canSubmit" class="text-[length:var(--text-sm)] text-[var(--ink-faint)]">
             {{ texts.u1.submitDisabledReason }}
           </p>

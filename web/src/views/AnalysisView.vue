@@ -34,7 +34,11 @@ onMounted(async () => {
 function openPlan(detail: { latest_plan?: { plan_id?: string; version?: number } | null }) {
   const planId = detail.latest_plan?.plan_id
   if (!planId) return
-  void router.replace({ name: 'analysis-plan', params: { analysisId: props.analysisId }, query: { plan: planId } })
+  void router.replace({
+    name: 'analysis-plan',
+    params: { analysisId: props.analysisId },
+    query: { plan: planId },
+  })
 }
 
 function onReady(payload: { planId: string; version: number }) {
@@ -52,7 +56,9 @@ function onFailed(payload: { code: string; message?: string }) {
 
 const statusLabel = computed(() => store.detail?.status ?? '…')
 const showProgress = computed(
-  () => !failure.value && (store.detail?.status === 'queued' || store.detail?.status === 'analyzing' || !store.detail),
+  () =>
+    !failure.value &&
+    (store.detail?.status === 'queued' || store.detail?.status === 'analyzing' || !store.detail),
 )
 
 async function retry() {
@@ -74,13 +80,20 @@ const failSuggestion = computed(() => {
 
 <template>
   <div class="flex flex-col gap-[var(--space-5)] py-[var(--space-6)]">
-    <RouterLink to="/" class="cs-focus self-start rounded-[var(--radius-xs)] text-[length:var(--text-sm)]">
+    <RouterLink
+      to="/"
+      class="cs-focus self-start rounded-[var(--radius-xs)] text-[length:var(--text-sm)]"
+    >
       {{ texts.u1.back }}
     </RouterLink>
 
     <CsSpinner v-if="store.loading && !store.detail" label="加载分析状态…" />
 
-    <CsErrorSummary v-else-if="loadError && !store.detail" :error="loadError" :title="texts.u1.notFound.title">
+    <CsErrorSummary
+      v-else-if="loadError && !store.detail"
+      :error="loadError"
+      :title="texts.u1.notFound.title"
+    >
       <template #actions>
         <RouterLink to="/">
           <CsButton variant="primary">{{ texts.u1.notFound.action }}</CsButton>
@@ -90,11 +103,19 @@ const failSuggestion = computed(() => {
 
     <template v-else-if="failure">
       <div data-testid="u1-fail-panel">
-        <CsErrorSummary :error="{ code: failure.code, message: failure.message }" :title="texts.u1.fail.title" :suggestion="failSuggestion">
+        <CsErrorSummary
+          :error="{ code: failure.code, message: failure.message }"
+          :title="texts.u1.fail.title"
+          :suggestion="failSuggestion"
+        >
           <template #actions>
-            <CsButton variant="primary" data-testid="u1-retry" @click="retry">{{ texts.u1.fail.actionRetry }}</CsButton>
+            <CsButton variant="primary" data-testid="u1-retry" @click="retry">{{
+              texts.u1.fail.actionRetry
+            }}</CsButton>
             <RouterLink to="/">
-              <CsButton variant="secondary" data-testid="u1-edit-input">{{ texts.u1.fail.actionEdit }}</CsButton>
+              <CsButton variant="secondary" data-testid="u1-edit-input">{{
+                texts.u1.fail.actionEdit
+              }}</CsButton>
             </RouterLink>
           </template>
         </CsErrorSummary>
@@ -103,8 +124,15 @@ const failSuggestion = computed(() => {
     </template>
 
     <template v-else-if="showProgress">
-      <AnalysisProgress :analysis-id="props.analysisId" :initial-status="store.detail?.status" @ready="onReady" @failed="onFailed" />
-      <p class="font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]">分析编号 {{ props.analysisId }}</p>
+      <AnalysisProgress
+        :analysis-id="props.analysisId"
+        :initial-status="store.detail?.status"
+        @ready="onReady"
+        @failed="onFailed"
+      />
+      <p class="font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]">
+        分析编号 {{ props.analysisId }}
+      </p>
     </template>
 
     <CsEmptyState

@@ -13,7 +13,13 @@ const props = withDefaults(
     sectionId: string
     collapsed?: boolean
   }>(),
-  { collapsed: false },
+  {
+    index: 0,
+    title: '',
+    description: undefined,
+    sectionId: '',
+    collapsed: false,
+  },
 )
 
 const emit = defineEmits<{ 'update:collapsed': [boolean] }>()
@@ -34,7 +40,11 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <section :id="props.sectionId" :aria-labelledby="`u2-section-title-${props.sectionId}`" class="border-b border-[var(--border)] py-[var(--space-5)]">
+  <section
+    :id="props.sectionId"
+    :aria-labelledby="`u2-section-title-${props.sectionId}`"
+    class="border-b border-[var(--border)] py-[var(--space-5)]"
+  >
     <header class="flex items-start justify-between gap-3">
       <button
         :id="`u2-section-title-${props.sectionId}`"
@@ -50,8 +60,14 @@ function onKeydown(event: KeyboardEvent) {
         <span class="font-mono text-[length:var(--text-xs)] text-[var(--ink-faint)]">
           {{ String(props.index).padStart(2, '0') }}
         </span>
-        <span class="text-[length:var(--text-lg)] leading-[var(--leading-lg)]">{{ props.title }}</span>
-        <span aria-hidden="true" class="text-[var(--ink-faint)] transition-transform duration-[var(--dur-2)]" :class="isCollapsed ? '' : 'rotate-90'">
+        <span class="text-[length:var(--text-lg)] leading-[var(--leading-lg)]">{{
+          props.title
+        }}</span>
+        <span
+          aria-hidden="true"
+          class="text-[var(--ink-faint)] transition-transform duration-[var(--dur-2)]"
+          :class="isCollapsed ? '' : 'rotate-90'"
+        >
           ▸
         </span>
       </button>
@@ -59,10 +75,18 @@ function onKeydown(event: KeyboardEvent) {
         <slot name="actions" />
       </div>
     </header>
-    <p v-if="props.description" class="mt-1 pl-8 text-[length:var(--text-sm)] text-[var(--ink-muted)]">
+    <p
+      v-if="props.description"
+      class="mt-1 pl-8 text-[length:var(--text-sm)] text-[var(--ink-muted)]"
+    >
       {{ props.description }}
     </p>
-    <div v-show="!isCollapsed" :id="`u2-section-body-${props.sectionId}`" class="mt-[var(--space-4)] pl-8" :data-testid="`u2-section-${props.sectionId}`">
+    <div
+      v-show="!isCollapsed"
+      :id="`u2-section-body-${props.sectionId}`"
+      class="mt-[var(--space-4)] pl-8"
+      :data-testid="`u2-section-${props.sectionId}`"
+    >
       <slot />
     </div>
   </section>

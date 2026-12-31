@@ -14,7 +14,8 @@ import { ref, type Ref } from 'vue'
  * - 终态：terminalTypes 命中后停连并触发 onSettled（reason='terminal'）。
  */
 
-export type EventStreamStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'expired'
+export type EventStreamStatus =
+  'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed' | 'expired'
 
 export type EventStreamOptions<T> = {
   url: string | (() => string)

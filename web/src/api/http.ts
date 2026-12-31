@@ -99,16 +99,19 @@ export async function apiFetch<T>(
     const error = await parseError(response)
     // parseError 已按响应头置 replayed；此处仅兜底（ApiError.replayed 为 readonly）
     if (!error.replayed && replayed) {
-      throw Object.assign(new ApiError({
-        code: error.code,
-        message: error.message,
-        details: error.details,
-        requestId: error.requestId,
-        status: error.status,
-        allowedFields: error.allowedFields,
-        replayed: true,
-        cause: error,
-      }), { name: 'ApiError' })
+      throw Object.assign(
+        new ApiError({
+          code: error.code,
+          message: error.message,
+          details: error.details,
+          requestId: error.requestId,
+          status: error.status,
+          allowedFields: error.allowedFields,
+          replayed: true,
+          cause: error,
+        }),
+        { name: 'ApiError' },
+      )
     }
     throw error
   }

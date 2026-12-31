@@ -9,7 +9,14 @@ const props = withDefaults(
     disabled?: boolean
     describedBy?: string
   }>(),
-  { disabled: false },
+  {
+    modelValue: '',
+    id: undefined,
+    options: () => [],
+    placeholder: undefined,
+    disabled: false,
+    describedBy: undefined,
+  },
 )
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 </script>

@@ -14,11 +14,17 @@ const props = withDefaults(
     /** 额外建议（如「调高 LLM 预算后重试」） */
     suggestion?: string
   }>(),
-  {},
+  {
+    error: undefined,
+    title: undefined,
+    suggestion: undefined,
+  },
 )
 
 const apiError = computed(() => (isApiError(props.error) ? props.error : null))
-const label = computed(() => (apiError.value ? errorCodeLabel(apiError.value.code) : '发生未知错误'))
+const label = computed(() =>
+  apiError.value ? errorCodeLabel(apiError.value.code) : '发生未知错误',
+)
 const requestId = computed(() => apiError.value?.requestId ?? null)
 const allowedFields = computed(() => apiError.value?.allowedFields ?? [])
 
@@ -40,7 +46,10 @@ async function copyRequestId() {
     <p class="text-[length:var(--text-base)] font-medium text-[var(--ink)]">
       {{ props.title ?? label }}
     </p>
-    <p v-if="apiError" class="mt-1 text-[length:var(--text-sm)] leading-[var(--leading-sm)] text-[var(--ink-muted)]">
+    <p
+      v-if="apiError"
+      class="mt-1 text-[length:var(--text-sm)] leading-[var(--leading-sm)] text-[var(--ink-muted)]"
+    >
       错误码 <code class="font-mono">{{ apiError.code }}</code>
       <template v-if="requestId">
         · 请求号 <code class="font-mono">{{ requestId }}</code>

@@ -1,4 +1,5 @@
-import { fileURLToPath, URL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import UnoCSS from 'unocss/vite'
@@ -7,11 +8,16 @@ import UnoCSS from 'unocss/vite'
  * dev：/v1 代理到 Compose 中的 control-api（http://127.0.0.1:8080），避免 CORS 与 SSE 缓冲问题。
  * 可用 VITE_API_BASE_URL 直接指定后端绝对地址（跨域时后端需允许 CORS）。
  */
+/** Windows 绝对路径要转成 file:// URL，否则 ESM loader 拒绝 d:\ 协议。 */
+function toUrl(path: string): URL {
+  return path.startsWith('file:') ? new URL(path) : new URL(`file:///${path.replaceAll('\\', '/')}`)
+}
+
 export default defineConfig({
   plugins: [vue(), UnoCSS()],
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@': fileURLToPath(toUrl(resolve(import.meta.dirname, 'src'))),
     },
   },
   server: {

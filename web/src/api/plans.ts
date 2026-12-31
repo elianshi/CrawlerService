@@ -8,9 +8,17 @@ import type { EditPlanRequest, EditPlanResponse, PlanDetailResponse, RevisionIte
 
 const USE_FIXTURE = import.meta.env.VITE_USE_FIXTURE === 'true'
 
-export async function getPlan(planId: string, version?: number, signal?: AbortSignal): Promise<PlanDetailResponse> {
+export async function getPlan(
+  planId: string,
+  version?: number,
+  signal?: AbortSignal,
+): Promise<PlanDetailResponse> {
   if (USE_FIXTURE) return fixturePlan(planId)
-  return apiGet<PlanDetailResponse>(`/v1/plans/${planId}`, version ? { version } : undefined, signal)
+  return apiGet<PlanDetailResponse>(
+    `/v1/plans/${planId}`,
+    version ? { version } : undefined,
+    signal,
+  )
 }
 
 export async function editPlan(

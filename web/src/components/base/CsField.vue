@@ -13,7 +13,14 @@ const props = withDefaults(
     errorId?: string
     hintId?: string
   }>(),
-  { required: false },
+  {
+    label: '',
+    hint: undefined,
+    required: false,
+    forId: undefined,
+    errorId: undefined,
+    hintId: undefined,
+  },
 )
 </script>
 
@@ -25,7 +32,11 @@ const props = withDefaults(
       <span v-if="props.required" class="sr-only">必填</span>
     </label>
     <slot />
-    <p v-if="props.hint" :id="props.hintId" class="text-[length:var(--text-sm)] leading-[var(--leading-sm)] text-[var(--ink-faint)]">
+    <p
+      v-if="props.hint"
+      :id="props.hintId"
+      class="text-[length:var(--text-sm)] leading-[var(--leading-sm)] text-[var(--ink-faint)]"
+    >
       {{ props.hint }}
     </p>
     <slot name="error" />

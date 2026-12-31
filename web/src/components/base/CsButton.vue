@@ -12,7 +12,14 @@ const props = withDefaults(
     type?: 'button' | 'submit'
     block?: boolean
   }>(),
-  { variant: 'secondary', size: 'md', loading: false, disabled: false, type: 'button', block: false },
+  {
+    variant: 'secondary',
+    size: 'md',
+    loading: false,
+    disabled: false,
+    type: 'button',
+    block: false,
+  },
 )
 
 const emit = defineEmits<{ click: [MouseEvent] }>()

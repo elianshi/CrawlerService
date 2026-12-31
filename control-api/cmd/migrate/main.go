@@ -8,7 +8,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -22,9 +21,6 @@ import (
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
 	migrationsql "github.com/elianshi/CrawlerService/migrations/control"
 )
-
-//go:embed all:control
-var embedded embed.FS
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -113,3 +109,5 @@ type migrationsFS struct{}
 func (migrationsFS) Open(name string) (fs.File, error) {
 	return migrationsql.FS.Open(name)
 }
+
+var _ = context.Background

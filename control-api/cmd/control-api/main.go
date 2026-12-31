@@ -1,0 +1,201 @@
+// Command control-api — 控制面服务入口（T-P1-04）。
+//
+// 子命令：serve（默认）| migrate | version | healthcheck。
+// serve：加载配置 → 日志/trace/指标 → PG/Redis/MinIO 连接 → 引导种子 Key（dev/test）
+// → 双端口 HTTP（:8080 gateway / :9090 admin）→ 信号优雅关停。
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/elianshi/CrawlerService/control-api/internal/gateway"
+	"github.com/elianshi/CrawlerService/control-api/internal/objstore"
+	"github.com/elianshi/CrawlerService/control-api/internal/platform"
+	"github.com/elianshi/CrawlerService/control-api/internal/queue"
+	"github.com/elianshi/CrawlerService/control-api/internal/store"
+)
+
+// Version 由构建注入（-ldflags "-X main.Version=..."）；缺省 0.1.0。
+var Version = "0.1.0"
+
+func main() {
+	args := os.Args[1:]
+	if len(args) > 0 && args[0] != "-" && !isFlag(args[0]) {
+		switch args[0] {
+		case "serve":
+			args = args[1:]
+		case "migrate", "version", "healthcheck":
+			if err := runSubcommand(args[0], args[1:]); err != nil {
+				fmt.Fprintf(os.Stderr, "control-api %s: %v\n", args[0], err)
+				os.Exit(1)
+			}
+			return
+		}
+	}
+	if err := serve(args); err != nil {
+		fmt.Fprintf(os.Stderr, "control-api serve: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func isFlag(s string) bool { return len(s) > 1 && s[0] == '-' }
+
+func runSubcommand(name string, args []string) error {
+	switch name {
+	case "version":
+		fmt.Println(Version)
+		return nil
+	case "migrate":
+		// 委托 cmd/migrate 相同逻辑（同进程复用其 run）。
+		return runMigrate(args)
+	case "healthcheck":
+		return runHealthcheck(args)
+	}
+	return fmt.Errorf("未知子命令 %q", name)
+}
+
+func serve(args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	_ = fs.Parse(args)
+
+	env, err := platform.Load()
+	if err != nil {
+		return err
+	}
+	if err := env.ValidateForServe(); err != nil {
+		return err
+	}
+
+	logger := platform.NewLogger(env.LogLevel, env.LogFormat, env.ServiceName, Version, env.AppEnv)
+	slog.SetDefault(logger)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	telemetry, err := platform.InitTelemetry(ctx, env.ServiceName, Version, env.AppEnv, env.OTelExporterOTLPEndpoint)
+	if err != nil {
+		return fmt.Errorf("telemetry: %w", err)
+	}
+	defer func() { _ = telemetry.Shutdown(context.WithoutCancel(ctx)) }()
+
+	promRegistry := newPromRegistry()
+	metrics := platform.NewMetrics(promRegistry, env.ServiceName, Version)
+
+	// ── 依赖连接（fail-closed：任一失败即启动失败）──
+	pool, err := store.NewPool(ctx, env.ControlDatabaseURL)
+	if err != nil {
+		return fmt.Errorf("postgres: %w", err)
+	}
+	defer pool.Close()
+
+	redisCli, err := queue.NewClient(ctx, env.RedisURL)
+	if err != nil {
+		return fmt.Errorf("redis: %w", err)
+	}
+	defer redisCli.Close()
+
+	objects, err := objstore.New(ctx, objstore.Options{
+		Endpoint:        env.S3Endpoint,
+		Bucket:          env.S3BucketSnapshots,
+		AccessKeyID:     env.S3AccessKeyID,
+		SecretAccessKey: env.S3SecretAccessKey,
+		Region:          env.S3Region,
+		ForcePathStyle:  env.S3ForcePathStyle,
+	})
+	if err != nil {
+		return fmt.Errorf("object_store: %w", err)
+	}
+
+	// ── 鉴权与幂等（骨架内存实现；T-P1-12 换 PG 表）──
+	keys := store.NewMemoryKeyStore()
+	if env.IsDevOrTest() && env.BootstrapAPIKey != "" {
+		keys.Seed("key_bootstrap", env.BootstrapTenantID, env.BootstrapAPIKey,
+			[]string{"analysis:read", "analysis:write", "plan:read", "plan:write", "mcp:approve", "crawl:read", "crawl:write", "kb:admin", "kb:query"})
+		logger.Info("auth.bootstrap_key_seeded",
+			platform.FieldTenantID, env.BootstrapTenantID,
+		)
+	}
+	idempotency := store.NewMemoryIdempotencyStore(24 * time.Hour)
+
+	checker := gateway.NewAggregateChecker(
+		gateway.CheckItem{Name: "postgres", Check: func(c context.Context) string {
+			if err := pool.Ready(c); err != nil {
+				return "fail"
+			}
+			return "ok"
+		}},
+		gateway.CheckItem{Name: "redis", Check: func(c context.Context) string {
+			if err := redisCli.Ready(c); err != nil {
+				return "fail"
+			}
+			return "ok"
+		}},
+		gateway.CheckItem{Name: "object_store", Check: func(c context.Context) string {
+			if err := objects.Ready(c); err != nil {
+				return "fail"
+			}
+			return "ok"
+		}},
+	)
+
+	router := gateway.NewRouter(gateway.Dependencies{
+		Logger:      logger,
+		Metrics:     metrics,
+		Keys:        keys,
+		Idempotency: idempotency,
+		Readiness:   checker,
+		RatePerMin:  env.RateLimitPerMin,
+	})
+	admin := gateway.NewAdminRouter()
+
+	srv := gateway.NewServer(router, admin, env.HTTPPort, env.AdminPort)
+	errCh := srv.Start()
+	logger.Info("http.listen",
+		"port", env.HTTPPort,
+		"admin_port", env.AdminPort,
+		"env", env.AppEnv,
+		"version", Version,
+	)
+
+	select {
+	case err := <-errCh:
+		if err != nil && err != http.ErrServerClosed {
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		logger.Info("http.shutdown")
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdownCtx)
+	}
+}
+
+func runHealthcheck(args []string) error {
+	fs := flag.NewFlagSet("healthcheck", flag.ExitOnError)
+	port := fs.Int("port", 8080, "gateway 端口")
+	url := fs.String("url", "", "完整 URL（覆盖 --port）")
+	_ = fs.Parse(args)
+	target := fmt.Sprintf("http://127.0.0.1:%d/healthz", *port)
+	if *url != "" {
+		target = *url
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get(target)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthz: status %d", resp.StatusCode)
+	}
+	return nil
+}

@@ -146,6 +146,8 @@ class GuardResolver:
         try:
             ips = self._resolver_fn(host, self.timeout_s)
         except Exception as exc:  # dns 异常/OSError 统一转 Guard 错误
+            # 负缓存：失败结果也缓存（negative_ttl_s），避免反复解析
+            self._cache.set(host, Resolution(host, ()), self.cache_ttl_s, self.negative_ttl_s)
             raise GuardError(GuardReason.CONNECTION_ERROR, f"dns resolve failed: {exc}") from exc
         res = Resolution(host, tuple(ips))
         self._cache.set(host, res, self.cache_ttl_s, self.negative_ttl_s)

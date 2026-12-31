@@ -28,7 +28,7 @@
 | 类别 | code |
 |---|---|
 | 通用 | `invalid_request`、`unauthorized`、`forbidden`、`not_found`、`conflict`、`rate_limited`、`internal_error` |
-| 分析 | `analysis_in_progress`、`url_rejected_by_guard`、`robots_disallowed`、`site_unreachable`、`analysis_budget_exceeded`、`plan_validation_failed`、`plan_not_editable`、`plan_not_approved` |
+| 分析 | `analysis_in_progress`、`url_rejected_by_guard`、`robots_disallowed`、`site_unreachable`、`analysis_budget_exceeded`、`plan_validation_failed`、`plan_not_validated`、`plan_not_editable`、`plan_not_approved` |
 | 任务 | `task_not_started`、`task_terminal`、`task_paused`、`replan_limit_reached`（预算耗尽不是错误，任务以 `completed` + `stop_reason` 结束） |
 | 知识库 | `kb_connection_invalid`、`kb_auth_failed`、`kb_unsupported_capability`、`kb_sync_failed`、`secret_not_found` |
 | 安全 | `url_blocked_private_address`、`url_blocked_redirect`、`injection_quarantined`、`respect_robots_override_forbidden` |

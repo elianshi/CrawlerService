@@ -1,0 +1,577 @@
+# CrawlerService — control-api OpenAPI（P1 冻结，T-P1-00 / ADR-010）
+# 单一来源：Go oapi-codegen 与 web openapi-typescript 从此生成；CrawlPlan 用 $ref 引用 contracts/crawl-plan.schema.json。
+# 生成：make gen-contracts（CI contracts-drift 校验 git diff --exit-code）。
+# 约定：Base /v1；JSON snake_case；时间 RFC 3339 UTC；ID 带前缀 ULID；
+#       认证 Authorization: Bearer <token>（P1 静态 API Key，租户从令牌解析，不接受客户端 tenant_id）；
+#       错误信封 {error:{code,message,details,request_id}}；创建类 POST 接受 Idempotency-Key（24h 重放，响应头 Idempotent-Replay: true）。
+openapi: "3.1.0"
+info:
+  title: CrawlerService control-api
+  version: "1.0"
+  description: >
+    控制面 API：站点分析（Analyses）、计划（Plans）、事件流（SSE）与 MCP 入口（/mcp/control）。
+    P1 实现范围：/v1/analyses（POST/GET）、/v1/analyses/{id}/events（SSE）、
+    /v1/plans/{id}（GET/PATCH）、/v1/plans/{id}/dry-run、/v1/plans/{id}/approve、/v1/plans/{id}/reject、
+    /v1/plans/{id}/revisions、/healthz、/readyz、/metrics(:9090)、/mcp/control。
+    其余 /v1/* 端点（crawl-tasks、pages、knowledge、documents、ingestion 等）为 P2/P3 占位，见 docs/05。
+servers:
+  - url: http://127.0.0.1:8080
+    description: 本地 Compose（control-api HTTP 8080；管理/指标 9090 单独端口，不在本 OpenAPI 内）
+  - url: https://crawlerservice.example.com
+    description: 部署形态（P2+，待定）
+security:
+  - BearerAuth: []
+tags:
+  - name: analyses
+  - name: plans
+  - name: events
+  - name: mcp
+  - name: ops
+paths:
+  /healthz:
+    get:
+      tags: [ops]
+      operationId: healthz
+      summary: 存活探针（无鉴权）
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+  /readyz:
+    get:
+      tags: [ops]
+      operationId: readyz
+      summary: 就绪探针（检查 PG/Redis/MinIO；无鉴权）
+      security: []
+      responses:
+        "200":
+          description: 就绪
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, checks]
+                properties:
+                  status: {enum: [ok, degraded]}
+                  checks:
+                    type: object
+                    additionalProperties: {type: string}
+        "503":
+          description: 未就绪
+  /v1/analyses:
+    post:
+      tags: [analyses]
+      operationId: createAnalysis
+      summary: 创建站点分析（异步）
+      description: >
+        URL 语法 + URL Guard 预检（解析 DNS 拒绝私网/元数据，不发起目标请求；Guard 不可用失败关闭）；
+        options 上限受租户/系统限额；Idempotency-Key 24h 重放。
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: {type: string, maxLength: 128}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url]
+              properties:
+                url: {type: string, format: uri, description: 入口 URL（http/https）}
+                intent: {type: string, maxLength: 2000, description: 用户意图；空则默认意图}
+                options:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    language_hints: {type: array, items: {type: string}}
+                    max_pages: {type: integer, minimum: 1, maximum: 1000000}
+                    max_llm_cost_micros: {type: integer, minimum: 0, description: 分析预算覆盖（默认 $0.10）}
+                    knowledge_base_id: {type: string, description: 目标知识库}
+                    kb_connection_id: {type: ["string", "null"], description: 外部 KB 适配器连接}
+                    auto_approve: {type: boolean, default: false}
+      responses:
+        "201":
+          description: 已创建
+          headers:
+            Idempotent-Replay:
+              description: 幂等重放时为 true
+              schema: {type: boolean}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [analysis_id, status, created_at, links]
+                properties:
+                  analysis_id: {type: string, pattern: "^an_[0-9A-Za-z]+$"}
+                  status: {enum: [queued, analyzing, ready, failed, cancelled]}
+                  created_at: {type: string, format: date-time}
+                  links:
+                    type: object
+                    properties:
+                      self: {type: string}
+                      events: {type: string}
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    get:
+      tags: [analyses]
+      operationId: listAnalyses
+      summary: 列出分析（分页）
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+        - {name: cursor, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: since, in: query, schema: {type: string, format: date-time}}
+        - {name: until, in: query, schema: {type: string, format: date-time}}
+      responses:
+        "200":
+          description: 列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: {type: object}
+                  next_cursor: {type: ["string", "null"]}
+  /v1/analyses/{analysis_id}:
+    get:
+      tags: [analyses]
+      operationId: getAnalysis
+      summary: 查询分析（状态、SiteProfile、latest_plan 摘要、error）
+      parameters:
+        - {name: analysis_id, in: path, required: true, schema: {type: string, pattern: "^an_[0-9A-Za-z]+$"}}
+      responses:
+        "200":
+          description: 分析详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [analysis_id, status]
+                properties:
+                  analysis_id: {type: string, pattern: "^an_[0-9A-Za-z]+$"}
+                  status: {enum: [queued, analyzing, ready, failed, cancelled]}
+                  input:
+                    type: object
+                    properties:
+                      url: {type: string}
+                      intent: {type: ["string", "null"]}
+                  site_profile:
+                    allOf:
+                      - {type: ["object", "null"]}
+                      - $ref: "../site-profile.schema.json"
+                  latest_plan:
+                    type: ["object", "null"]
+                    description: 摘要（完整计划走 GET /v1/plans/{id}）
+                    properties:
+                      plan_id: {type: string}
+                      version: {type: integer}
+                      status: {type: string}
+                  error: {type: ["object", "null"]}
+                  created_at: {type: string, format: date-time}
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/analyses/{analysis_id}/events:
+    get:
+      tags: [events]
+      operationId: streamAnalysisEvents
+      summary: 分析事件流（SSE）
+      description: >
+        Accept: text/event-stream。事件信封见 contracts/events/analysis.schema.json（docs/05 §1.4）：
+        id:=seq（subject 内单调）；重连带 Last-Event-ID 从中断后重放（至少一次，按 event_id 去重）；
+        心跳为注释行（: heartbeat）15s 不计 seq；事件保留 7 天，过期提示客户端重拉资源状态。
+        P1 事件：analysis.started / recon_completed / sampling_completed / profile_completed /
+        plan_drafted / dry_run_completed / plan_repaired / ready / failed，以及 plan.dry_run_completed /
+        plan.updated / plan.approved（plan.* 统一走本流，ADR-016）。正文不入事件。
+      parameters:
+        - {name: analysis_id, in: path, required: true, schema: {type: string, pattern: "^an_[0-9A-Za-z]+$"}}
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema: {type: string}
+      responses:
+        "200":
+          description: SSE 流
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/plans/{plan_id}:
+    get:
+      tags: [plans]
+      operationId: getPlan
+      summary: 获取计划（元数据 + 完整 CrawlPlan + dry_run 摘要 + editable_fields + revisions 摘要）
+      parameters:
+        - {name: plan_id, in: path, required: true, schema: {type: string, pattern: "^pl_[0-9A-Za-z]+$"}}
+        - name: version
+          in: query
+          required: false
+          schema: {type: ["integer", "string"], description: 版本号或 latest（默认 latest）}
+      responses:
+        "200":
+          description: 计划详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan_id, analysis_id, version, status, source, plan, editable_fields]
+                properties:
+                  plan_id: {type: string, pattern: "^pl_[0-9A-Za-z]+$"}
+                  analysis_id: {type: string}
+                  version: {type: integer, minimum: 1}
+                  status: {enum: [draft, validated, approved, frozen, superseded, rejected]}
+                  source: {enum: [draft, dry_run_fix, human_edit, runtime_replan]}
+                  supersedes: {type: ["integer", "null"]}
+                  created_by: {type: string}
+                  approved_by: {type: ["string", "null"]}
+                  approved_at: {type: ["string", "null"], format: date-time}
+                  frozen_at: {type: ["string", "null"], format: date-time}
+                  created_at: {type: string, format: date-time}
+                  plan:
+                    $ref: "../crawl-plan.schema.json"
+                  dry_run:
+                    type: ["object", "null"]
+                    description: 干跑摘要（checks/estimated_*/sample_yield；结构见 dry_runs 表与 docs/05 §3.3）
+                    properties:
+                      status: {enum: [running, passed, failed]}
+                      checks:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            check_id: {type: string}
+                            status: {enum: [passed, failed, requires_human]}
+                            detail: {type: ["string", "null"]}
+                      estimated_pages: {type: ["integer", "null"]}
+                      estimated_duration_sec: {type: ["integer", "null"]}
+                      estimated_llm_cost_micros: {type: ["integer", "null"]}
+                      sample_yield:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            url: {type: string}
+                            markdown_chars: {type: integer}
+                            quality: {type: number}
+                  editable_fields:
+                    type: array
+                    description: 服务端白名单（P1 冻结 11 项，含 scope.include_patterns）
+                    items:
+                      type: string
+                      enum:
+                        - scope.max_pages
+                        - scope.exclude_patterns
+                        - scope.include_patterns
+                        - scope.allowed_hosts
+                        - strategy.per_host.delay_ms
+                        - page_archetypes[*].fetch.mode
+                        - knowledge.knowledge_base_id
+                        - knowledge.kb_connection_id
+                        - knowledge.chunking
+                        - budget.max_llm_cost_micros
+                        - recrawl.enabled
+                  revisions:
+                    type: array
+                    description: 修订摘要（完整 diff 走 GET /v1/plans/{id}/revisions）
+                    items:
+                      type: object
+                      properties:
+                        version: {type: integer}
+                        source: {type: string}
+                        created_at: {type: string, format: date-time}
+                        note: {type: ["string", "null"]}
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [plans]
+      operationId: editPlan
+      summary: 白名单编辑（生成新版本 + diff；requires_dry_run）
+      description: >
+        仅 editable_fields（11 项白名单，见 GET 响应）；非法字段拒绝 plan_not_editable 带 allowed_fields；
+        base_version 乐观锁（冲突 409）；服务端重校验（正则/范围/预算）；新版本 source=human_edit、
+        supersedes=base_version；已 approved 版本只读（编辑生成新 draft）；审计与事件 plan.updated。
+      parameters:
+        - {name: plan_id, in: path, required: true, schema: {type: string, pattern: "^pl_[0-9A-Za-z]+$"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [base_version, edits]
+              properties:
+                base_version: {type: integer, minimum: 1}
+                note: {type: string}
+                edits:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [op, path]
+                    properties:
+                      op:
+                        enum: [set, add_exclude_pattern, remove_exclude_pattern, add_include_pattern, remove_include_pattern]
+                      path:
+                        type: string
+                        description: JSON Pointer；数组元素用 [n] 索引（如 /page_archetypes/0/fetch/mode、/scope/max_pages）
+                      value: {}
+      responses:
+        "200":
+          description: 编辑成功（新版本）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan_id, version, status, requires_dry_run]
+                properties:
+                  plan_id: {type: string}
+                  version: {type: integer}
+                  status: {enum: [draft, validated, approved, frozen, superseded, rejected]}
+                  requires_dry_run: {type: boolean}
+                  validation: {type: object}
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /v1/plans/{plan_id}/dry-run:
+    post:
+      tags: [plans]
+      operationId: dryRunPlan
+      summary: 干跑校验与估算（异步；202 → 事件 plan.dry_run_completed）
+      description: >
+        校验器 + 范围仿真（估算页数/时长/成本，不真实抓取）+ 抽样抽取质量（复用分析样本缓存，
+        新增请求 ≤6 页/≤10MB/≤20s，全部经 Guard/robots/限速/预算）；失败项可触发 dry-run-fix 自动修订（≤2 轮）；
+        passed → 计划 status=validated；未通过不能 approve。
+      parameters:
+        - {name: plan_id, in: path, required: true, schema: {type: string, pattern: "^pl_[0-9A-Za-z]+$"}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                base_version: {type: integer, minimum: 1}
+      responses:
+        "202":
+          description: 已受理
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan_id, version, status]
+                properties:
+                  plan_id: {type: string}
+                  version: {type: integer}
+                  status: {const: running}
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /v1/plans/{plan_id}/approve:
+    post:
+      tags: [plans]
+      operationId: approvePlan
+      summary: 批准（需 validated + dry_run passed；审计）
+      description: >
+        要求当前版本 status=validated 且该版本 dry_run.status=passed，否则 409（plan_not_validated /
+        plan_validation_failed）；需 scope mcp:approve（REST confirm 由控制台二次确认承担）；
+        写 approved/approved_by/approved_at + audit_log（channel=web|rest|mcp）；事件 plan.approved；
+        重复批准幂等（当前状态返回）。
+      parameters:
+        - {name: plan_id, in: path, required: true, schema: {type: string, pattern: "^pl_[0-9A-Za-z]+$"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [base_version]
+              properties:
+                base_version: {type: integer, minimum: 1}
+                note: {type: string}
+      responses:
+        "200":
+          description: 已批准
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan_id, version, status]
+                properties:
+                  plan_id: {type: string}
+                  version: {type: integer}
+                  status: {const: approved}
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /v1/plans/{plan_id}/reject:
+    post:
+      tags: [plans]
+      operationId: rejectPlan
+      summary: 拒绝（需原因）
+      parameters:
+        - {name: plan_id, in: path, required: true, schema: {type: string, pattern: "^pl_[0-9A-Za-z]+$"}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [base_version, reason]
+              properties:
+                base_version: {type: integer, minimum: 1}
+                reason: {type: string, minLength: 1}
+      responses:
+        "200":
+          description: 已拒绝
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan_id, version, status]
+                properties:
+                  plan_id: {type: string}
+                  version: {type: integer}
+                  status: {const: rejected}
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/plans/{plan_id}/revisions:
+    get:
+      tags: [plans]
+      operationId: listPlanRevisions
+      summary: 计划修订列表（含 diff：原值/新值/原因）
+      parameters:
+        - {name: plan_id, in: path, required: true, schema: {type: string, pattern: "^pl_[0-9A-Za-z]+$"}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+        - {name: cursor, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: 修订列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [version, source, created_at]
+                      properties:
+                        version: {type: integer}
+                        source: {enum: [draft, dry_run_fix, human_edit, runtime_replan]}
+                        created_at: {type: string, format: date-time}
+                        note: {type: ["string", "null"]}
+                        round: {type: ["integer", "null"], description: dry-run-fix 轮次（1–2）}
+                        changes:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              path: {type: string}
+                              old_value: {}
+                              new_value: {}
+                              reason: {type: string}
+                        llm_invocation_id: {type: ["string", "null"]}
+                  next_cursor: {type: ["string", "null"]}
+        "404":
+          $ref: "#/components/responses/Error"
+  /mcp/control:
+    post:
+      tags: [mcp]
+      operationId: mcpControl
+      summary: MCP Streamable HTTP（JSON-RPC 2.0：initialize/tools/list/tools/call）
+      description: >
+        P1 只暴露已实现 6 个计划工具（specs/mcp/tools.json 驱动）：analyze_site、get_analysis、
+        get_plan、edit_plan、dry_run_plan、approve_plan；每个工具调用与 REST 同一用例层、同权限同错误码；
+        approve_plan 需 mcp:approve + confirm:true + 审计（channel=mcp）。
+        tools/list 只返回已实现工具。请求/响应为 JSON-RPC 2.0 信封（result/error），
+        tools/call 的 params 为 {name, arguments}。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: {const: "2.0"}
+                id: {type: ["string", "integer", "null"]}
+                method: {type: string}
+                params: {type: object}
+      responses:
+        "200":
+          description: JSON-RPC 响应
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jsonrpc]
+                properties:
+                  jsonrpc: {const: "2.0"}
+                  id: {type: ["string", "integer", "null"]}
+                  result: {type: object}
+                  error:
+                    type: object
+                    properties:
+                      code: {type: integer}
+                      message: {type: string}
+                      data: {type: object}
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: P1 静态 API Key（api_keys 存 sha256 + scopes）；scope 见 docs/05 与 tools.json
+  responses:
+    Error:
+      description: 错误信封
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              description: typed error（docs/05 §1.2）：invalid_request/unauthorized/forbidden/not_found/conflict/rate_limited/internal_error + 分析/计划/安全码
+            message: {type: string}
+            details:
+              type: array
+              items: {type: object}
+              description: 结构化明细（如 plan_not_editable 的 allowed_fields、plan_validation_failed 的 checks）
+            request_id: {type: string}

@@ -199,13 +199,14 @@ plan_id, analysis_id, version, status, source(draft|dry_run_fix|human_edit|runti
 supersedes?, created_by, approved_by?, approved_at?, frozen_at?
 scope{ seeds, allowed_hosts, include_patterns, exclude_patterns, url_templates,
        max_depth, max_pages, max_bytes, content_types, languages, respect_robots, include_attachments }
-strategy{ default_fetch, browser_policy, per_host{concurrency, delay_ms, max_rps}, timeouts,
-           retries, pagination, extraction, dedup, change_detection, recrawl }
+strategy{ default_fetch, per_host{concurrency, delay_ms, max_rps}, timeouts,
+           retries, pagination, extraction, dedup, change_detection }
+recrawl{ enabled, default_interval_hours, min_interval_hours, max_interval_hours, change_signals[], max_pages_per_round_ratio }
 page_archetypes[{id, name, match, sample_urls, fetch, extract, expected_yield, priority_weight}]
 knowledge{ kb_connection_id?, document_grouping, chunking{...}, contextualization, enrichment, metadata_map }
-budget{ max_pages, max_bytes, max_duration_sec, max_llm_cost }
+budget{ max_pages, max_bytes, max_duration_sec, max_llm_cost_micros, max_llm_calls }
 stopping{ rules[], saturation{...} }
-rationale, confidence, evidence[], risks[], unknowns[]
+rationale, confidence, low_confidence_fields[], evidence[], risks[], unknowns[]
 ```
 
 ### CrawlTask

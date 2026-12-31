@@ -31,6 +31,7 @@
               "max_pages": {"type": "integer", "minimum": 1},
               "max_llm_cost_micros": {"type": "integer", "minimum": 0},
               "knowledge_base_id": {"type": "string", "description": "可选：采集结果入库的目标知识库"},
+              "kb_connection_id": {"type": ["string", "null"], "description": "可选：外部 KB 适配器连接 ID（与 REST options 对齐）"},
               "auto_approve": {"type": "boolean"}
             }
           }
@@ -161,7 +162,7 @@
         "properties": {
           "plan_id": {"type": "string"},
           "version": {"type": "integer"},
-          "status": {"enum": ["draft", "validated", "approved", "rejected"]},
+          "status": {"enum": ["draft", "validated", "approved", "frozen", "superseded", "rejected"], "description": "编辑后新版本状态（dry_run_fix 后可能为 validated；与 crawl-plan.schema.json status 枚举一致）"},
           "requires_dry_run": {"type": "boolean"},
           "validation": {"type": "object"}
         }
@@ -209,7 +210,7 @@
       "idempotent": true,
       "async": false,
       "required_scopes": ["mcp:approve"],
-      "error_codes": ["invalid_request", "not_found", "forbidden", "conflict", "plan_not_editable", "plan_validation_failed"],
+      "error_codes": ["invalid_request", "not_found", "forbidden", "conflict", "plan_not_editable", "plan_not_validated", "plan_validation_failed"],
       "skill_ids": ["site-to-crawl-plan"],
       "input_schema": {
         "type": "object",

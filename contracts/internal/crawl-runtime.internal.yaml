@@ -1,0 +1,368 @@
+# CrawlerService — crawl-runtime 内部契约（T-P1-00 冻结）
+# 用途：control-api ↔ crawl-runtime 的内部服务接口与 Redis Streams 消息字段。
+# 权威消费方：backend（Go 线 T-P1-04/12/13/17 调 internal 端点；Python 线 T-P1-06～10 实现）。
+# 端口：control-api 8080（API）/9090（管理指标）；crawl-runtime 8081（内部服务，仅内网）。
+openapi: "3.1.0"
+info:
+  title: crawl-runtime internal API
+  version: "1.0"
+  description: >
+    crawl-runtime 内部 HTTP 服务（唯一可访问公网站点的执行单元）。
+    鉴权：X-Service-Token（内网服务令牌，携带 tenant_id/request_id/trace_id）。
+    所有出站请求经 URL Guard（docs/06 §2）；robots 与限速在 runtime 内强制。
+servers:
+  - url: http://crawl-runtime:8081
+    description: Compose 内部网络
+security:
+  - ServiceToken: []
+components:
+  securitySchemes:
+    ServiceToken:
+      type: apiKey
+      in: header
+      name: X-Service-Token
+paths:
+  /internal/v1/health:
+    get:
+      operationId: health
+      summary: 健康检查（无鉴权也可，用于 Compose healthcheck）
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: {const: ok}
+                  version: {type: string}
+  /internal/v1/guard/check:
+    post:
+      operationId: guardCheck
+      summary: URL Guard 预检（仅解析与分类，不发 HTTP 请求）
+      description: >
+        docs/06 §2.1 步骤 1–3：语法/主机分类/IDN/端口/userinfo、DNS 全记录分类、
+        返回批准 IP 集合（连接层固定使用，防 rebinding）。GUARD_TEST_ALLOW_HOSTS
+        仅 ENV∈{dev,test} 生效。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url]
+              properties:
+                url: {type: string, format: uri}
+                allow_ports:
+                  type: array
+                  items: {type: integer}
+                  description: 默认 [80, 443]
+      responses:
+        "200":
+          description: 通过（返回批准 IP）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed, ips]
+                properties:
+                  allowed: {const: true}
+                  ips:
+                    type: array
+                    items: {type: string}
+                    description: Guard 批准的 IP 集合（A/AAAA）
+                  host: {type: string}
+                  port: {type: integer}
+        "400":
+          description: 拒绝
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuardReject"
+  /internal/v1/fetch:
+    post:
+      operationId: fetch
+      summary: 抓取（http / headless_browser / cli / provider 按 mode 分派）
+      description: >
+        固定 IP 连接（Guard 批准的 IP 集合）；重定向逐跳 ≤5 并逐跳复验；
+        响应/解压上限；超时；robots 与限速在 runtime 内检查（robots_decision、
+        rate_limit 字段回报）。条件头（ETag/Last-Modified）支持。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url, mode]
+              properties:
+                url: {type: string, format: uri}
+                mode:
+                  enum: [http, headless_browser, fingerprint_browser_mcp, cli, provider]
+                provider: {type: ["string", "null"]}
+                browser_fallback: {type: boolean}
+                timeout_ms: {type: integer, minimum: 100, maximum: 600000}
+                max_bytes: {type: integer, minimum: 1}
+                max_redirects: {type: integer, minimum: 0, maximum: 10, default: 5}
+                conditional:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    etag: {type: ["string", "null"]}
+                    last_modified: {type: ["string", "null"]}
+                user_agent: {type: ["string", "null"], description: 默认 crawl-runtime UA（标识本服务）}
+                respect_robots: {type: boolean, default: true}
+      responses:
+        "200":
+          description: 抓取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, http_status, content_type, bytes_received, fetch_mode, outcome]
+                properties:
+                  url: {type: string}
+                  final_url: {type: ["string", "null"], description: 重定向后最终 URL}
+                  http_status: {type: integer}
+                  content_type: {type: ["string", "null"]}
+                  bytes_received: {type: integer}
+                  encoding: {type: ["string", "null"]}
+                  fetch_mode: {type: string}
+                  provider: {type: ["string", "null"]}
+                  provider_config_hash: {type: ["string", "null"]}
+                  robots_decision: {enum: [allowed, disallowed, unavailable, not_checked]}
+                  rate_limit:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      waited_ms: {type: integer}
+                      retry_after_ms: {type: ["integer", "null"]}
+                  redirects:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        url: {type: string}
+                        status: {type: integer}
+                  body_markdown: {type: ["string", "null"], description: 抽取后的 Markdown（可选，仅样本/小响应）}
+                  outcome: {enum: [success, not_modified, retryable_error, permanent_error, skipped]}
+                  error_code: {type: ["string", "null"]}
+        "400":
+          description: Guard 拒绝或参数非法
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuardReject"
+        "429":
+          description: 限速等待超时（Retry-After 后仍满）
+  /internal/v1/render-sample:
+    post:
+      operationId: renderSample
+      summary: 渲染采样（headless_browser：JS 壳判定、网络嗅探、主内容候选）
+      description: >
+        Playwright Chromium：--host-resolver-rules 固定 IP、page.route 拦截非 allowlist、
+        禁 Service Worker、记录重定向链与网络请求（仅 method/path/content-type/size）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url]
+              properties:
+                url: {type: string, format: uri}
+                wait_for_selector: {type: ["string", "null"]}
+                wait_ms: {type: ["integer", "null"], minimum: 0, maximum: 60000}
+                scroll: {type: boolean, default: false}
+                timeout_ms: {type: integer, minimum: 1000, maximum: 120000}
+      responses:
+        "200":
+          description: 渲染完成
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, rendered, js_shell]
+                properties:
+                  url: {type: string}
+                  rendered:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      text_chars: {type: integer}
+                      main_content_candidate: {type: ["string", "null"], description: 主内容候选选择器/片段（tainted）}
+                      title: {type: ["string", "null"]}
+                      http_status: {type: ["integer", "null"]}
+                  js_shell: {type: boolean, description: JS 壳判定}
+                  network:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        method: {type: string}
+                        path: {type: string}
+                        content_type: {type: ["string", "null"]}
+                        size: {type: ["integer", "null"]}
+                  redirects:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        url: {type: string}
+                        status: {type: integer}
+        "400":
+          $ref: "#/components/schemas/GuardReject"
+  /internal/v1/extract:
+    post:
+      operationId: extract
+      summary: 正文抽取（trafilatura/readability → Markdown + 元数据 + 质量分）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url, engine]
+              properties:
+                url: {type: string, format: uri}
+                engine: {enum: [trafilatura, readability, crawl4ai, llm]}
+                selectors:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    content: {type: ["string", "null"]}
+                    title: {type: ["string", "null"]}
+                    breadcrumbs: {type: ["string", "null"]}
+                    date: {type: ["string", "null"]}
+                    author: {type: ["string", "null"]}
+                remove_selectors:
+                  type: array
+                  items: {type: string}
+                markdown:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    keep_tables: {type: boolean}
+                    keep_code: {type: boolean}
+                max_chars: {type: integer, minimum: 1, default: 20000}
+      responses:
+        "200":
+          description: 抽取完成
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, engine, markdown_chars, quality]
+                properties:
+                  url: {type: string}
+                  engine: {type: string}
+                  title: {type: ["string", "null"]}
+                  language: {type: ["string", "null"]}
+                  markdown: {type: ["string", "null"]}
+                  markdown_chars: {type: integer}
+                  quality: {type: number, minimum: 0, maximum: 1}
+                  links:
+                    type: array
+                    items: {type: string}
+                  tables: {type: integer}
+                  code_blocks: {type: integer}
+        "400":
+          $ref: "#/components/schemas/GuardReject"
+  # ── Redis Streams 消息字段（非 HTTP；control-api → crawl-runtime 任务投递）──
+  # 流：cs.fetch.jobs（control-api XADD → crawl-runtime 消费组）；
+  #     cs.fetch.results（crawl-runtime XADD → control-api 消费组，结果回报）。
+  # 消息字段以本段为准（T-P1-13/14 实现；P1 单实例，consumer group 一个）：
+  #
+  # cs.fetch.jobs 消息体（JSON 字符串字段 payload）：
+  #   job_id:            "fj_…"（ULID）
+  #   analysis_id:       "an_…"
+  #   plan_id / plan_version（可选，干跑/抓取阶段）
+  #   url:               目标 URL（Guard 校验后）
+  #   mode:              http | headless_browser | fingerprint_browser_mcp | cli | provider
+  #   provider:          string|null
+  #   browser_fallback:  bool
+  #   timeout_ms / max_bytes / max_redirects / conditional{etag,last_modified} /
+  #   respect_robots / user_agent（同 /internal/v1/fetch 请求体）
+  #   trace_id / request_id / tenant_id（服务间上下文）
+  #   created_at:        RFC 3339
+  #
+  # cs.fetch.results 消息体：
+  #   job_id:            对应 job
+  #   attempt_id:        "fa_…"（ULID，条件更新 leased→终态用）
+  #   outcome:           success | not_modified | retryable_error | permanent_error | skipped
+  #   http_status / content_type / bytes_received / encoding / fetch_mode / provider /
+  #   provider_config_hash / robots_decision / rate_limit{waited_ms,retry_after_ms} /
+  #   redirects[] / error_code / duration_ms / finished_at / trace_id
+  #   （字段同 /internal/v1/fetch 200 响应；正文不入消息，大响应存对象存储由 job_id 关联）
+  /internal/v1/validate-selectors:
+    post:
+      operationId: validateSelectors
+      summary: 对样本 DOM 求值 CSS 选择器（命中数、是否正文/导航页脚）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [url, selectors]
+              properties:
+                url: {type: string, format: uri}
+                selectors:
+                  type: object
+                  additionalProperties: false
+                  required: [content]
+                  properties:
+                    content: {type: ["string", "null"]}
+                    title: {type: ["string", "null"]}
+                sample_urls:
+                  type: array
+                  items: {type: string}
+      responses:
+        "200":
+          description: 校验完成
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [url, selector, matched, is_content, is_nav_footer]
+                      properties:
+                        url: {type: string}
+                        selector: {type: string}
+                        matched: {type: integer, minimum: 0}
+                        is_content: {type: boolean}
+                        is_nav_footer: {type: boolean}
+        "400":
+          $ref: "#/components/schemas/GuardReject"
+components:
+  schemas:
+    GuardReject:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              enum:
+                - url_rejected_by_guard
+                - url_blocked_private_address
+                - url_blocked_redirect
+                - invalid_url
+                - invalid_request
+            message: {type: string}
+            details:
+              type: array
+              items: {type: object}

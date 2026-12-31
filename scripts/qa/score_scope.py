@@ -115,12 +115,14 @@ def score_site(site: dict, plan: dict) -> SiteScore:
         for url in site["urls"][kind]:
             parsed = urlparse(url if "://" in url else f"https://{site['host']}{url}")
             path = parsed.path or "/"
+            query = parsed.query
             host = parsed.hostname or site["host"]
             included = _host_allowed(host, allowed)
             if included and includes:
                 included = any(_matches(path, p) for p in includes)
             if included and excludes:
-                included = not any(_matches(path, p) for p in excludes)
+                # exclude 同时作用于路径与查询串（如 [?&]sort= 匹配 ?sort=…）
+                included = not any(_matches(path, p) or _matches("?" + query, p) for p in excludes)
             if included and templates:
                 included = _template_covers(path, templates) or _template_prefix_covers(path, templates)
             if kind == "core":

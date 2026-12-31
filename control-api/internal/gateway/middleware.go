@@ -280,11 +280,11 @@ func RequireScope(scope string) func(http.Handler) http.Handler {
 
 // ── 幂等 ─────────────────────────────────────────────────────────────
 
-// IdempotencyStore 是幂等键存取接口（T-P1-12 接 store；骨架用内存实现）。
+// IdempotencyStore 是幂等键存取接口（T-P1-12 接 store PG 表；骨架用内存实现）。
 type IdempotencyStore interface {
-	// Get 返回已存响应（code/body）；无记录返回 (nil, false)。
+	// Get 返回已存响应（code/body）；无记录或已过期返回 (nil, false)。
 	Get(ctx context.Context, tenantID, scope, key string) (*IdempotentRecord, bool)
-	// Put 存响应；expiresAt 由实现按 24h 处理。
+	// Put 存响应；过期时间由实现处理（24h）。
 	Put(ctx context.Context, tenantID, scope, key string, rec IdempotentRecord) error
 }
 

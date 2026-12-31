@@ -148,28 +148,22 @@ def normalize_url(raw: str, *, max_length: int = 2048, allow_ports: list[int] | 
     if port not in allow:
         raise GuardError(GuardReason.INVALID_URL, f"port {port} not in allowlist {allow}")
 
+    # IPv6 字面量：urlsplit.hostname 已剥方括号；重建 netloc 时必须还原
+    is_ipv6_literal = ":" in host
     normalized_host, _ = classify_host_syntax(host)
     if not normalized_host:
         raise GuardError(GuardReason.INVALID_URL, "empty host")
 
     path = split.path or "/"
-    rebuilt = NormalizedUrl(
-        url=raw.rstrip() if raw == raw.rstrip() else raw,
-        scheme=scheme,
-        host=normalized_host,
-        port=port,
-        path=path,
-    )
     # 用规范化 host/port 重建 url（保留 query）；IDN 转换后 url 也应为 punycode
-    netloc = f"[{normalized_host}]" if ":" in normalized_host else normalized_host
+    netloc = f"[{normalized_host}]" if is_ipv6_literal else normalized_host
     if port != (443 if scheme == "https" else 80):
         netloc = f"{netloc}:{port}"
     query = f"?{split.query}" if split.query else ""
-    rebuilt = NormalizedUrl(
+    return NormalizedUrl(
         url=f"{scheme}://{netloc}{path}{query}",
         scheme=scheme,
         host=normalized_host,
         port=port,
         path=path,
     )
-    return rebuilt

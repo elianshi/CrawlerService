@@ -1,0 +1,141 @@
+// Package gateway — chi 路由与 HTTP 服务（T-P1-04 骨架）。
+//
+// 公开路由：/healthz、/readyz（无鉴权）；管理端口 :9090 挂 /metrics。
+// 中间件顺序（外→内）：RequestID → Recoverer → Logger → 边缘限流 → 鉴权 → 幂等。
+package gateway
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/elianshi/CrawlerService/control-api/internal/platform"
+)
+
+// Dependencies 是 server 需要的组件（骨架阶段由 app 装配）。
+type Dependencies struct {
+	Logger     *slog.Logger
+	Metrics    *platform.Metrics
+	Keys       KeyStore
+	Idempotency IdempotencyStore
+	Readiness  ReadinessChecker
+	RatePerMin int
+}
+
+// ReadinessChecker 聚合依赖就绪状态（/readyz）。
+type ReadinessChecker interface {
+	Check(ctx context.Context) map[string]string
+}
+
+// NewRouter 构造带全部中间件的路由。
+func NewRouter(deps Dependencies) *chi.Mux {
+	r := chi.NewRouter()
+	r.Use(RequestIDMiddleware())
+	r.Use(RecovererMiddleware(deps.Logger))
+	r.Use(LoggerMiddleware(deps.Logger, deps.Metrics))
+	r.Use(RateLimitMiddleware(deps.RatePerMin))
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		WriteError(w, http.StatusNotFound, ErrNotFound("not_found"), RequestID(r.Context()))
+	})
+	r.Get("/healthz", handleHealthz)
+	r.Get("/readyz", handleReadiness(deps.Readiness))
+
+	// P1 业务路由（T-P1-12/13/14/19/20/22-27/29 落地时挂载）。
+	r.Route("/v1", func(v1 chi.Router) {
+		v1.Use(AuthMiddleware(deps.Keys))
+		v1.Route("/analyses", func(a chi.Router) {
+			// POST /v1/analyses（T-P1-12）；GET /v1/analyses/{id}（T-P1-12）；
+			// GET /v1/analyses/{id}/events（T-P1-14）
+		})
+		v1.Route("/plans", func(p chi.Router) {
+			// GET/PATCH /v1/plans/{id}（T-P1-20/26）；dry-run/approve/reject/revisions（T-P1-23/24/27）
+		})
+	})
+	// /mcp/control（T-P1-29）
+	return r
+}
+
+// NewAdminRouter 构造管理端口路由（/metrics；P2 起 /admin/v1/*）。
+func NewAdminRouter() *chi.Mux {
+	r := chi.NewRouter()
+	r.Handle("/metrics", promhttp.Handler())
+	r.Get("/healthz", handleHealthz)
+	return r
+}
+
+func handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func handleReadiness(checker ReadinessChecker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		checks := map[string]string{}
+		if checker != nil {
+			checks = checker.Check(r.Context())
+		} else {
+			checks["postgres"] = "fail"
+			checks["redis"] = "fail"
+			checks["object_store"] = "fail"
+		}
+		status := "ok"
+		for _, v := range checks {
+			if v != "ok" {
+				status = "degraded"
+				break
+			}
+		}
+		code := http.StatusOK
+		if status != "ok" {
+			code = http.StatusServiceUnavailable
+		}
+		WriteJSON(w, code, map[string]any{"status": status, "checks": checks})
+	}
+}
+
+// ServeHTTP 双端口服务：gateway :8080 + admin :9090；优雅关停。
+type Server struct {
+	httpSrv  *http.Server
+	adminSrv *http.Server
+}
+
+// NewServer 绑定路由到端口。
+func NewServer(gateway http.Handler, admin http.Handler, httpPort, adminPort int) *Server {
+	return &Server{
+		httpSrv: &http.Server{
+			Addr:              fmt.Sprintf(":%d", httpPort),
+			Handler:           gateway,
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       60 * time.Second,
+			WriteTimeout:      120 * time.Second,
+			IdleTimeout:       120 * time.Second,
+		},
+		adminSrv: &http.Server{
+			Addr:              fmt.Sprintf(":%d", adminPort),
+			Handler:           admin,
+			ReadHeaderTimeout: 10 * time.Second,
+		},
+	}
+}
+
+// Start 启动双端口（非阻塞）；返回错误通道（首个失败即返回）。
+func (s *Server) Start() <-chan error {
+	errCh := make(chan error, 2)
+	go func() { errCh <- s.httpSrv.ListenAndServe() }()
+	go func() { errCh <- s.adminSrv.ListenAndServe() }()
+	return errCh
+}
+
+// Shutdown 优雅关停（先 admin 后 gateway，10s 宽限）。
+func (s *Server) Shutdown(ctx context.Context) error {
+	gErr := s.httpSrv.Shutdown(ctx)
+	aErr := s.adminSrv.Shutdown(ctx)
+	if gErr != nil {
+		return gErr
+	}
+	return aErr
+}

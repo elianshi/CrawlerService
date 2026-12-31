@@ -1,5 +1,5 @@
 /**
- * zh-CN 文案（u1-submit.md §5 与 u2-plan-review.md 的 key）。
+ * zh-CN 文案（u1-submit.md §5、u2-plan-review.md §8 的 key）。
  * P1 只做中文；key 化以便后续补英文。组件不内联长文案。
  */
 export const texts = {
@@ -92,6 +92,90 @@ export const texts = {
       title: '找不到这次分析',
       action: '返回新建分析',
     },
+  },
+  u2: {
+    crumb: (host: string, version: number) => `${host} › 计划审查 v${version}`,
+    status: {
+      draft: '草案',
+      validated: '待批准',
+      approved: '已批准并锁定',
+      frozen: '已冻结',
+      rejected: '已拒绝',
+      superseded: '已被取代',
+    },
+    dry: {
+      notRun: '未干跑',
+      running: '干跑中',
+      failed: '干跑未通过',
+      passed: (rounds: number) => (rounds > 0 ? `已通过 · ${rounds} 轮修订` : '已通过'),
+      blockedApprove: '干跑未通过，暂不能批准',
+      needsManual: (fields: string) => `2 轮自动修订后仍未通过，需人工处理：${fields}`,
+      needsDryRun: '需要重新干跑后才能批准',
+    },
+    verdict: {
+      estimate: (pages: number, max: number) => `估算 ${pages} / 上限 ${max} 页`,
+      duration: (minutes: number) => `约 ${minutes} 分钟`,
+      cost: (cost: string, max: string) => `LLM ${cost} / 上限 ${max}`,
+      confidence: (value: string) => `置信度 ${value}`,
+      lowConfidence: (value: string) => `低置信 ${value}`,
+    },
+    action: {
+      dryRun: '干跑校验',
+      approve: '批准并冻结',
+      reject: '拒绝',
+      save: '保存新版本',
+      discard: '放弃',
+      edit: '编辑',
+      createRevision: '创建新版本修订',
+    },
+    approve: {
+      dialogTitle: '批准计划并冻结？',
+      dialogBody: '批准后将生成任务可执行的冻结版本，不可再直接编辑；如要修改，需创建新版本并重新干跑。',
+      confirm: '确认批准',
+      noteLabel: '备注（可选）',
+    },
+    reject: {
+      dialogTitle: '拒绝计划',
+      reasonLabel: '原因（必填）',
+    },
+    edit: {
+      draftBar: (count: number) => `已修改 ${count} 项`,
+      conflict: (version: number) => `计划已被更新（当前 v${version}），已为你加载最新版本；请重新修改。`,
+      notEditable: (fields: string) => `仅以下字段可编辑：${fields}`,
+      lockedHint: '已批准的版本不可直接修改，将创建新版本并重新干跑。',
+    },
+    evidence: {
+      none: '无直接证据',
+      untrusted: '网页原文 · 不可信数据',
+      ref: (id: string) => `证据 ${id}`,
+      empty: '本计划没有附带证据（可能来自早期草案）',
+    },
+    risk: { high: '高', mid: '中', low: '低', mitigation: '缓解', empty: '未识别到风险与未知项' },
+    version: {
+      current: '当前版本',
+      diff: '查看差异',
+      switch: '切换到该版本',
+      source: {
+        draft: '模型草案',
+        dry_run_fix: '干跑自动修订',
+        human_edit: '人工编辑',
+        runtime_replan: '运行中重规划',
+      },
+    },
+    section: {
+      scope: '范围（抓什么）',
+      strategy: '策略（怎么抓）',
+      archetypes: '页面原型（抓到什么算数）',
+      knowledge: '知识输出（入库形态）',
+      budget: '预算（花多少）',
+      stopping: '停止与重爬',
+      risk: '风险与未知项',
+      rationale: '决策理由与证据索引',
+      versions: '版本历史',
+    },
+    tabs: { evidence: '证据', dryrun: '干跑', versions: '版本' },
+    dryTab: { checks: '检查项', estimate: '估算', repairs: '自动修订记录', sampleYield: '抽样产出', notRun: '尚未干跑' },
+    locked: (version: number) => `已批准并锁定 · 任务启动时冻结为 v${version}`,
   },
 } as const
 

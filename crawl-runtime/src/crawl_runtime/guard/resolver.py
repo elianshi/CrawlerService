@@ -54,6 +54,17 @@ class TtlCache:
 
 
 def _default_resolver_fn(host: str, timeout_s: float) -> list[IPv4Address | IPv6Address]:
+    # IP 字面量：不查 DNS（Guard 已分类；镜像站 127.0.0.1 等直连）
+    try:
+        literal: IPv4Address | IPv6Address = IPv4Address(host)
+        return [literal]
+    except ValueError:
+        pass
+    try:
+        return [IPv6Address(host)]
+    except ValueError:
+        pass
+
     resolver = dns.resolver.Resolver(configure=True)
     resolver.timeout = timeout_s
     resolver.lifetime = timeout_s
@@ -64,11 +75,15 @@ def _default_resolver_fn(host: str, timeout_s: float) -> list[IPv4Address | IPv6
         except (dns.exception.DNSException, OSError):
             continue
         for rdata in answers:
-            ips.append(
-                rdata.address
-                if isinstance(rdata.address, IPv4Address | IPv6Address)
-                else IPv4Address(str(rdata.address))
-            )
+            try:
+                ip: IPv4Address | IPv6Address = (
+                    rdata.address
+                    if isinstance(rdata.address, IPv4Address | IPv6Address)
+                    else _parse_ip(str(rdata.address))
+                )
+            except ValueError:
+                continue
+            ips.append(ip)
     # 去重保序
     seen: set[IPv4Address | IPv6Address] = set()
     ordered: list[IPv4Address | IPv6Address] = []
@@ -77,6 +92,13 @@ def _default_resolver_fn(host: str, timeout_s: float) -> list[IPv4Address | IPv6
             seen.add(ip)
             ordered.append(ip)
     return ordered
+
+
+def _parse_ip(text: str) -> IPv4Address | IPv6Address:
+    try:
+        return IPv4Address(text)
+    except ValueError:
+        return IPv6Address(text)
 
 
 class GuardResolver:
@@ -113,9 +135,34 @@ class GuardResolver:
         return res
 
     def check(self, host: str) -> Resolution:
-        """解析 + 分类：本地名拒绝、任一禁止网段即拒。"""
+        """解析 + 分类：本地名拒绝、任一禁止网段即拒。
+
+        IP 字面量（含短格式）不查 DNS 直接分类（cases G06–G12：字面量即拒）。
+        """
         if is_local_name(host):
             raise GuardError(GuardReason.BLOCKED_PRIVATE, f"local name: {host}")
+        try:
+            literal: IPv4Address | IPv6Address = IPv4Address(host)
+            if is_forbidden(literal):
+                raise GuardError(
+                    GuardReason.BLOCKED_PRIVATE,
+                    f"host {host} is forbidden ip {literal}",
+                    details=[{"host": host, "ip": str(literal)}],
+                )
+            return Resolution(host, (literal,))
+        except ValueError:
+            pass
+        try:
+            literal6: IPv4Address | IPv6Address = IPv6Address(host)
+            if is_forbidden(literal6):
+                raise GuardError(
+                    GuardReason.BLOCKED_PRIVATE,
+                    f"host {host} is forbidden ip {literal6}",
+                    details=[{"host": host, "ip": str(literal6)}],
+                )
+            return Resolution(host, (literal6,))
+        except ValueError:
+            pass
         res = self.resolve(host)
         if not res.ips:
             raise GuardError(GuardReason.CONNECTION_ERROR, f"dns no records: {host}")

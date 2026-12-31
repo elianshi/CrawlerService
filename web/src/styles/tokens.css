@@ -1,0 +1,217 @@
+/* ==========================================================================
+   CrawlerService 控制台 · 设计令牌（复制自 uiux：team/projects/crawlerservice/design/design-tokens.css v0.1）
+   唯一来源在 uiux 的设计目录；这里只是 web 使用的拷贝。uiux 更新令牌后同步本文件（PR 注明版本）。
+   约定：组件只用这些变量与 UnoCSS 映射后的原子类，不散落魔法色值/像素/时长。
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* ---------- Color · 纸面（surface） ---------- */
+  --bg: #f2f3f5;
+  --surface: #ffffff;
+  --surface-2: #eaedef;
+  --surface-3: #e2e5ea;
+  --border: #d3d7de;
+  --border-strong: #7a8494;
+  --overlay: rgba(14, 17, 22, 0.48);
+
+  /* ---------- Color · 墨（ink） ---------- */
+  --ink: #14181f;
+  --ink-muted: #4b5563;
+  --ink-faint: #5b6575;
+  --ink-inverse: #ffffff;
+
+  /* ---------- Color · 墨蓝（brand） ---------- */
+  --brand: #1849a9;
+  --brand-hover: #123a8a;
+  --brand-tint: #e8effb;
+  --focus-ring: #1849a9;
+
+  /* ---------- Color · 朱砂（seal：批准动作与已批准印章） ---------- */
+  --seal: #a8321f;
+  --seal-hover: #8e2a1a;
+  --seal-tint: #f7e5e1;
+  --seal-ink: #ffffff;
+  --seal-on-paper: #a8321f;
+
+  /* ---------- Color · 语义 ---------- */
+  --success: #17663a;
+  --success-tint: #e4f3ea;
+  --warning: #8a5300;
+  --warning-tint: #fbf1dc;
+  --danger: #b3261e;
+  --danger-tint: #fbe9e7;
+  --info: var(--brand);
+  --info-tint: var(--brand-tint);
+
+  /* ---------- Color · 主操作 ---------- */
+  --action: #14181f;
+  --action-hover: #2a3140;
+  --action-ink: #ffffff;
+  --action-disabled: #9aa3af;
+  --action-disabled-ink: #f2f3f5;
+
+  /* ---------- Color · 代码 / URL / diff ---------- */
+  --code-bg: #edeff2;
+  --code-ink: #1f2733;
+  --diff-add-bg: #e4f3ea;
+  --diff-add-ink: #17663a;
+  --diff-del-bg: #fbe9e7;
+  --diff-del-ink: #b3261e;
+  --highlight: #fff4cc;
+  --highlight-edge: #c9930a;
+
+  /* ---------- Elevation ---------- */
+  --shadow-pop: 0 8px 24px rgba(20, 24, 31, 0.12), 0 1px 2px rgba(20, 24, 31, 0.08);
+  --shadow-dialog: 0 16px 48px rgba(20, 24, 31, 0.18), 0 2px 6px rgba(20, 24, 31, 0.08);
+
+  /* ---------- Type ---------- */
+  --font-display: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', Georgia, serif;
+  --font-sans:
+    'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+
+  --text-xs: 12px;
+  --leading-xs: 18px;
+  --text-sm: 13px;
+  --leading-sm: 20px;
+  --text-base: 14px;
+  --leading-base: 22px;
+  --text-md: 16px;
+  --leading-md: 26px;
+  --text-lg: 20px;
+  --leading-lg: 28px;
+  --text-xl: 24px;
+  --leading-xl: 32px;
+  --text-2xl: 30px;
+  --leading-2xl: 38px;
+  --text-3xl: 36px;
+  --leading-3xl: 44px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --tracking-tight: -0.01em;
+  --tracking-wide: 0.06em;
+  --measure: 760px;
+
+  /* ---------- Space（4 基数） ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* ---------- Radius ---------- */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+
+  /* ---------- Layout ---------- */
+  --header-h: 56px;
+  --subbar-h: 44px;
+  --rail-w: 400px;
+  --rail-w-md: 340px;
+  --content-max: 1440px;
+  --gutter: 24px;
+  --gutter-lg: 32px;
+  --gutter-sm: 16px;
+  --bottom-bar-h: 64px;
+
+  /* ---------- Motion（详见 motion-spec.md） ---------- */
+  --dur-1: 90ms;
+  --dur-2: 140ms;
+  --dur-3: 200ms;
+  --dur-4: 260ms;
+  --dur-5: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-stamp: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --stagger: 30ms;
+  --pulse-period: 1600ms;
+
+  /* ---------- Focus & Z ---------- */
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --z-sticky: 10;
+  --z-header: 20;
+  --z-drawer: 30;
+  --z-dialog: 40;
+  --z-toast: 50;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0e1116;
+  --surface: #151a21;
+  --surface-2: #1c232c;
+  --surface-3: #242c37;
+  --border: #2a3340;
+  --border-strong: #6b7a8f;
+  --overlay: rgba(0, 0, 0, 0.62);
+
+  --ink: #e9ecf1;
+  --ink-muted: #a3adbb;
+  --ink-faint: #8b96a5;
+  --ink-inverse: #0e1116;
+
+  --brand: #8ab0ff;
+  --brand-hover: #a9c6ff;
+  --brand-tint: #16233d;
+  --focus-ring: #8ab0ff;
+
+  --seal: #f0806a;
+  --seal-hover: #f59680;
+  --seal-tint: #3a1a14;
+  --seal-ink: #1b0a07;
+  --seal-on-paper: #f0806a;
+
+  --success: #5fd08a;
+  --success-tint: #12281c;
+  --warning: #e7b45c;
+  --warning-tint: #2b2210;
+  --danger: #ff8a7a;
+  --danger-tint: #2d1614;
+  --info: var(--brand);
+  --info-tint: var(--brand-tint);
+
+  --action: #e9ecf1;
+  --action-hover: #ffffff;
+  --action-ink: #0e1116;
+  --action-disabled: #3a4553;
+  --action-disabled-ink: #8b96a5;
+
+  --code-bg: #1f2731;
+  --code-ink: #dde3ea;
+  --diff-add-bg: #12281c;
+  --diff-add-ink: #5fd08a;
+  --diff-del-bg: #2d1614;
+  --diff-del-ink: #ff8a7a;
+  --highlight: #3a2f10;
+  --highlight-edge: #e7b45c;
+
+  --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-dialog: 0 20px 56px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-1: 1ms;
+    --dur-2: 1ms;
+    --dur-3: 1ms;
+    --dur-4: 1ms;
+    --dur-5: 1ms;
+    --stagger: 0ms;
+    --pulse-period: 0ms;
+  }
+}

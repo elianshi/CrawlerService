@@ -26,6 +26,7 @@ type Dependencies struct {
 	Idempotency IdempotencyStore
 	Readiness   ReadinessChecker
 	RatePerMin  int
+	Analyses    AnalysisService // T-P1-12；nil 时 /v1/analyses 返回 501
 }
 
 // ReadinessChecker 聚合依赖就绪状态（/readyz）。
@@ -52,6 +53,15 @@ func NewRouter(deps Dependencies) *chi.Mux {
 		v1.Route("/analyses", func(a chi.Router) {
 			// POST /v1/analyses（T-P1-12）；GET /v1/analyses/{id}（T-P1-12）；
 			// GET /v1/analyses/{id}/events（T-P1-14）
+			if deps.Analyses != nil {
+				a.With(IdempotencyMiddleware(deps.Idempotency, "analyses")).Post("/", handleCreateAnalysis(deps.Analyses))
+				a.Get("/", handleListAnalyses(deps.Analyses))
+				a.Get("/{analysis_id}", handleGetAnalysis(deps.Analyses))
+			} else {
+				a.Post("/", notImplemented)
+				a.Get("/", notImplemented)
+				a.Get("/{analysis_id}", notImplemented)
+			}
 		})
 		v1.Route("/plans", func(p chi.Router) {
 			// GET/PATCH /v1/plans/{id}（T-P1-20/26）；dry-run/approve/reject/revisions（T-P1-23/24/27）
@@ -72,6 +82,11 @@ func NewAdminRouter(registry prometheus.Gatherer) *chi.Mux {
 	}
 	r.Get("/healthz", handleHealthz)
 	return r
+}
+
+// notImplemented 未装配用例层时的占位 handler（501）。
+func notImplemented(w http.ResponseWriter, r *http.Request) {
+	WriteError(w, http.StatusNotImplemented, ErrInternal("not_implemented"), RequestID(r.Context()))
 }
 
 func handleHealthz(w http.ResponseWriter, _ *http.Request) {

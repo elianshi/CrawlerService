@@ -72,6 +72,7 @@ class FetchOrchestrator:
         # 限速（Redis fail-closed）
         waited_ms = 0
         retry_after_ms: int | None = None
+        slot_member: str | None = None
         if self._ratelimiter is not None:
             from crawl_runtime.ratelimit.token_bucket import (
                 RateLimitPolicy,
@@ -88,6 +89,7 @@ class FetchOrchestrator:
                 acq = await self._ratelimiter.acquire(host, policy)  # type: ignore[attr-defined]
                 waited_ms = acq.waited_ms
                 retry_after_ms = acq.retry_after_ms
+                slot_member = acq.member
                 RATE_LIMIT_WAITED.observe(float(waited_ms), host=host)
             except RateLimitWaitTimeout:
                 result = FetchResult(
@@ -140,6 +142,10 @@ class FetchOrchestrator:
         result.rate_limit.retry_after_ms = retry_after_ms
         if result.duration_ms == 0:
             result.duration_ms = int((time.monotonic() - started) * 1000)
+
+        # 释放并发槽（T-P1-14）：fetch 完成后 release，失败容忍（租约 TTL 兜底）。
+        if slot_member is not None:
+            await self._ratelimiter.release(host, slot_member)  # type: ignore[union-attr]
 
         FETCH_OUTCOMES.add(outcome=str(result.outcome), reason=result.error_code or "ok")
         FETCH_DURATION.observe(float(result.duration_ms), mode=str(req.mode))

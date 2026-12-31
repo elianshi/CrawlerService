@@ -53,6 +53,110 @@ def test_orchestrator_with_ratelimiter_succeeds() -> None:
         site.stop()
 
 
+def test_orchestrator_releases_slot_between_fetches() -> None:
+    """T-P1-14 回归①：同 host 连续两次 fetch，第二次 waited_ms 不占满预算。
+
+    机制：orchestrator 用 per_host 默认策略（concurrency=1、max_rps=1.0）经
+    RateLimiter 限速（system_max_rps=1.0 不放大）。桶容量 1，第二次 fetch 必然
+    等桶补令牌（两次 fetch 间隔 <1s 时 elapsed 已补部分令牌，故 waited_ms 为
+    (0, 1000) 内的正值）。并发槽若不释放，槽满需反复轮询直至超预算；release
+    生效后槽立即空闲，第二次只等桶补令牌（<1s）且成功返回。
+    """
+    site = MirrorSite({"/page": (200, "text/html", {}, b"<html>hi</html>")}).start()
+    try:
+        from crawl_runtime.fetch.base import FetchPolicy, PerHostPolicy
+
+        s = make_settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
+        guard = UrlGuard(s)
+        robots = RobotsPolicy(guard, s)
+        registry = ProviderRegistry(guard, s)
+        redis = FakeRedis()
+        # 桶容量 = max(1, concurrency)；max_rps=1.0 → 补 1 令牌 1000ms。
+        # 预算取 2000ms：容纳桶补令牌（≈1000ms）+ 槽轮询余量；
+        # - 未 release：槽满需等 TTL，且桶等待（≥1000ms）在预算内会反复轮询
+        #   → 最终 RateLimitWaitTimeout 或 waited_ms 显著放大 → retryable_error；
+        # - 已 release：槽立即空闲，只等桶补令牌（≈1000ms）→ success。
+        # 2000ms 同时远小于"未 release 时槽满反复等待"的放大值，保持判别力。
+        limiter = RateLimiter(
+            redis,
+            backoff_max_s=300,
+            wait_timeout_ms=2000,
+            system_max_rps=1.0,
+            system_max_concurrency=1,
+        )
+        orch = FetchOrchestrator(guard, robots, registry, ratelimiter=limiter)
+        req = FetchRequest(
+            url=site.url("/page"),
+            policy=FetchPolicy(
+                per_host=PerHostPolicy(concurrency=1, delay_ms=1000, max_rps=1.0),
+                respect_robots=False,
+            ),
+        )
+
+        r1 = asyncio.get_event_loop().run_until_complete(orch.fetch(req))
+        assert r1.outcome == Outcome.SUCCESS
+        # 槽已释放：ZSET 中无残留条目
+        host = f"127.0.0.1:{site.port}"
+        slot_key = f"cs.rl:conc:{host}"
+        assert redis._zsets.get(slot_key, {}) == {}, "release 后并发槽应已清空"
+
+        r2 = asyncio.get_event_loop().run_until_complete(orch.fetch(req))
+        assert r2.outcome == Outcome.SUCCESS
+        # 关键断言：槽路径未占满预算——第二次只是桶补令牌，而非槽满等待。
+        # 两次 fetch 间隔 <1s 时 elapsed 已补部分令牌，故 waited_ms 为
+        # (0, 1000) 区间内的正值；未 release 时会反复轮询直至超时（>=2000）。
+        assert 0 < r2.rate_limit.waited_ms < 1000, (
+            "第二次应只等桶补令牌（<1s），而非槽满等待"
+        )
+    finally:
+        site.stop()
+
+
+def test_orchestrator_release_failure_does_not_break_fetch() -> None:
+    """T-P1-14 回归②：release 抛 redis_exc.ConnectionError 时 fetch 结果不受影响。"""
+
+    import redis.exceptions as redis_exc
+
+    class ReleaseFailRedis:
+        """eval 先正常（acquire 成功），release 的 ZREM eval 抛错。"""
+
+        def __init__(self) -> None:
+            self._inner = FakeRedis()
+
+        async def eval(self, script: str, numkeys: int, *args: object) -> list[object]:
+            if "ZREM" in script and "ZREMRANGEBYSCORE" not in script:
+                # release 脚本（无 ZREMRANGEBYSCORE 前导）→ 模拟连接故障
+                raise redis_exc.ConnectionError("release down")
+            return await self._inner.eval(script, numkeys, *args)
+
+        async def get(self, key: str) -> str | None:
+            return await self._inner.get(key)
+
+        async def set(self, key: str, value: str, ex: int | None = None) -> bool:
+            return await self._inner.set(key, value, ex=ex)
+
+        async def ping(self) -> bool:
+            return True
+
+    site = MirrorSite({"/page": (200, "text/html", {}, b"<html>hi</html>")}).start()
+    try:
+        s = make_settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
+        guard = UrlGuard(s)
+        robots = RobotsPolicy(guard, s)
+        registry = ProviderRegistry(guard, s)
+        limiter = RateLimiter(
+            ReleaseFailRedis(), backoff_max_s=300, wait_timeout_ms=5000
+        )  # type: ignore[arg-type]
+        orch = FetchOrchestrator(guard, robots, registry, ratelimiter=limiter)
+        result = asyncio.get_event_loop().run_until_complete(
+            orch.fetch(FetchRequest(url=site.url("/page")))
+        )
+        # release 失败被容忍：fetch 结果照常返回（fail-tolerant）
+        assert result.outcome == Outcome.SUCCESS
+    finally:
+        site.stop()
+
+
 def test_ratelimiter_first_acquire_no_wait() -> None:
     redis = FakeRedis()
     limiter = RateLimiter(redis, backoff_max_s=300, wait_timeout_ms=1000)

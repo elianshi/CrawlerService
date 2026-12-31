@@ -83,6 +83,9 @@ class RateLimitPolicy:
 class AcquireResult:
     waited_ms: int
     retry_after_ms: int | None = None
+    #: 并发槽 ZSET 的 member（token）；acquire 拿到槽后非空，供 release 删除槽条目。
+    #: backoff 快路径（未占槽）为 None。
+    member: str | None = None
 
 
 class RateLimiter:
@@ -103,6 +106,7 @@ class RateLimiter:
         # 系统上限兜底：策略只能收紧
         self._system_max_rps = system_max_rps
         self._system_max_concurrency = system_max_concurrency
+        self._seq = 0
 
     def _clamp(self, policy: RateLimitPolicy) -> RateLimitPolicy:
         rps = min(policy.max_rps, self._system_max_rps) if policy.max_rps > 0 else self._system_max_rps
@@ -126,7 +130,9 @@ class RateLimiter:
         slot_key = f"cs.rl:conc:{host}"
         bucket_key = f"cs.rl:{host}"
         now_ms = int(time.time() * 1000)
-        member = f"{now_ms}-{id(policy)}"
+        # 唯一 member（毫秒 + 单调计数）：同毫秒多次 acquire 不冲突，release 按此删槽。
+        self._seq += 1
+        member = f"{now_ms}-{self._seq}-{id(self):x}"
 
         while True:
             # 1) 令牌桶（KEYS[1]=bucket；ARGV=rate, capacity, now_ms, requested）
@@ -151,7 +157,7 @@ class RateLimiter:
                 except aioredis.RedisError as exc:
                     raise RateLimitUnavailable(str(exc)) from exc
                 if got:
-                    return AcquireResult(waited_ms=waited)
+                    return AcquireResult(waited_ms=waited, member=member)
                 if time.monotonic() > deadline:
                     raise RateLimitWaitTimeout(f"host {host} concurrency slots exhausted")
                 # 槽满：等一小会儿再试（租约 TTL 内自动释放）
@@ -174,7 +180,14 @@ class RateLimiter:
             return result
         return [result]
 
-    async def release(self, host: str, member: str) -> None:
+    async def release(self, host: str, member: str | None) -> None:
+        """释放并发槽（按 acquire 返回的 member 删除槽条目）。
+
+        ``member is None``（backoff 快路径未占槽）或 Redis 故障时静默跳过——
+        租约 TTL 兜底自动释放，不影响调用方结果（T-P1-14 fail-tolerant）。
+        """
+        if not member:
+            return
         # fail-closed 语义下 release 失败可容忍（租约 TTL 兜底）
         with contextlib.suppress(aioredis.RedisError):
             await self._eval(_RELEASE_LUA, 1, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member)

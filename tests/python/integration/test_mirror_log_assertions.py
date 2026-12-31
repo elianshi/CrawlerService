@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+from itertools import pairwise
 
 import pytest
 
@@ -108,9 +109,7 @@ def test_min_delay_between_requests(site: dict) -> None:
     min_delay = la["min_delay_ms_between_requests"]
 
     def check(timestamps: list[float]) -> bool:
-        return all(
-            (b - a) * 1000 >= min_delay for a, b in zip(timestamps, timestamps[1:], strict=False)
-        )
+        return all((b - a) * 1000 >= min_delay for a, b in pairwise(timestamps))
 
     # 满足间隔：间隔 >= min_delay
     assert check([0.0, min_delay / 1000.0, 2 * min_delay / 1000.0])

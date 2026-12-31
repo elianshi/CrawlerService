@@ -15,9 +15,14 @@ RUN uv sync --frozen --no-install-project --extra browser
 
 # ── 阶段 2：Playwright 浏览器层（独立层，依赖不变则可缓存）──
 # Chromium 固定版本：playwright 1.66.1（uv.lock 锁定）；--with-deps 装系统依赖。
+# 注意：uv sync 创建的 venv 在 /src/.venv，playwright CLI 用其绝对路径调用。
 FROM builder AS browsers
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN playwright install --with-deps chromium
+# playwright driver 需要 libatomic；--with-deps 之外的系统库先行安装。
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libatomic1 \
+ && rm -rf /var/lib/apt/lists/*
+RUN /src/.venv/bin/playwright install --with-deps chromium
 
 # ── 阶段 3：运行镜像（非 root）──
 FROM python:3.12-slim AS runtime
@@ -31,7 +36,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
       libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
-      libgbm1 libpango-1.0-0 libcairo2 libasound2 libatspi2.0-0 \
+      libgbm1 libpango-1.0-0 libcairo2 libasound2 libatspi2.0-0 libatomic1 \
       curl \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv

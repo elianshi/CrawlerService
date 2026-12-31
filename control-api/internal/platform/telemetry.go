@@ -16,7 +16,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
+	semconv "go.opentelemetry.io/otel/semconv/v1.34.0"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -29,15 +29,14 @@ type Telemetry struct {
 // InitTelemetry 初始化 trace：Resource(service.name/version/env) + W3C propagator；
 // endpoint 为空时注册 noop tracer provider（仍生成 trace_id 贯穿日志）。
 func InitTelemetry(ctx context.Context, service, version, env, endpoint string) (*Telemetry, error) {
-	res, err := resource.Merge(resource.Default(), resource.NewWithAttributes(
+	// 不合并 resource.Default()（其 SchemaURL 与 SDK 版本可能冲突）；
+	// 直接构造服务 Resource（SDK 内部会补 Runtime/TelemetrySDK 属性）。
+	res := resource.NewWithAttributes(
 		semconv.SchemaURL,
 		semconv.ServiceName(service),
 		semconv.ServiceVersion(version),
 		attribute.String("deployment.environment", env),
-	))
-	if err != nil {
-		return nil, fmt.Errorf("resource: %w", err)
-	}
+	)
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{}, propagation.Baggage{},
 	))

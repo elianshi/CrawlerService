@@ -69,11 +69,15 @@ def test_robots_006_case_insensitive_ua() -> None:
 
 
 def test_robots_007_009_4xx_5xx_unreachable() -> None:
-    """4xx → 允许；5xx/不可达 → 全禁止（经 RobotsPolicy + 镜像站）。"""
+    """4xx → 允许；5xx/不可达 → 全禁止（经 RobotsPolicy + 镜像站）。
+
+    基线：robots.txt 含 ``Disallow: /no/``；/no/x 禁、/yes 允许。
+    """
     site = MirrorSite(
         {
             "/robots.txt": (200, "text/plain", {}, b"User-agent: *\nDisallow: /no/\n"),
-            "/404": (404, "text/plain", {}, b""),
+            "/no/page": (200, "text/plain", {}, b""),
+            "/yes": (200, "text/plain", {}, b""),
         }
     ).start()
     try:

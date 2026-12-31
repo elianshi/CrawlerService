@@ -18,7 +18,7 @@ import (
 )
 
 // newPromRegistry 创建默认注册器（Go/Process collector 由 platform.NewMetrics 注册）。
-func newPromRegistry() prometheus.Registerer {
+func newPromRegistry() *prometheus.Registry {
 	return prometheus.NewRegistry()
 }
 

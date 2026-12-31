@@ -92,6 +92,13 @@ def classify_host_syntax(host: str) -> tuple[str, ipaddress.IPv4Address | ipaddr
         except ValueError as exc:
             raise GuardError(GuardReason.INVALID_URL, f"bad IPv6 literal: {host}") from exc
 
+    # IPv6 字面量（urlsplit.hostname 已剥方括号，如 ``::1``）
+    if ":" in host:
+        try:
+            return host, ipaddress.IPv6Address(host)
+        except ValueError as exc:
+            raise GuardError(GuardReason.INVALID_URL, f"bad IPv6 literal: {host}") from exc
+
     # 纯十进制整数（2130706433）或点分数字短格式（0177.0.0.1 / 0x7f.1 / 127.1）
     if DECIMAL_INT_RE.match(host) or DOTTED_NUMERIC_RE.match(host):
         ipv4 = _short_form_ip(host)

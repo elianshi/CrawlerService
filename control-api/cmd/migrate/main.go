@@ -15,15 +15,16 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/pressly/goose/v3"
+	"github.com/golang-migrate/migrate/v4"
+	"github.com/golang-migrate/migrate/v4/database/pgx/v5"
+	"github.com/golang-migrate/migrate/v4/source/iofs"
 
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
-	"github.com/elianshi/CrawlerService/migrations/control"
+	migrationsql "github.com/elianshi/CrawlerService/migrations/control"
 )
 
 //go:embed all:control
-var migrationsFS embed.FS
+var embedded embed.FS
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -41,36 +42,30 @@ func run(args []string) error {
 		return err
 	}
 
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, env.MigrationDatabaseURL)
-	if err != nil {
-		return fmt.Errorf("连接迁移库: %w", err)
-	}
-	defer pool.Close()
-
-	sub, err := fs.Sub(migrationsFS, "control")
+	src, err := iofs.New(fs.FS(migrationsFS{}), "control")
 	if err != nil {
 		return fmt.Errorf("迁移文件: %w", err)
 	}
-	g, err := goose.NewProvider(goose.DialectPostgres, pool, sub)
+	db, err := pgx.WithURL(env.MigrationDatabaseURL)
 	if err != nil {
-		return fmt.Errorf("goose provider: %w", err)
+		return fmt.Errorf("迁移库连接: %w", err)
 	}
+	m, err := migrate.NewWithInstance("iofs", src, "pgx", db)
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	defer func() { _, _ = m.Close() }()
 
 	if len(args) == 0 {
 		return fmt.Errorf("用法: migrate up|down <n>|version|force <version>")
 	}
 	switch args[0] {
 	case "up":
-		n, err := g.Up(ctx, goose.AllUpMigrations)
-		if err != nil {
-			if errors.Is(err, goose.ErrNoMigrationFiles) {
-				fmt.Println("migrate: 无迁移文件")
-				return nil
-			}
+		if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 			return fmt.Errorf("up: %w", err)
 		}
-		fmt.Printf("migrate: up %d 个迁移\n", n)
+		v, _ := m.Version()
+		fmt.Printf("migrate: up 完成，version=%d\n", v)
 		return nil
 	case "down":
 		steps := 1
@@ -81,18 +76,18 @@ func run(args []string) error {
 			}
 			steps = n
 		}
-		n, err := g.Down(ctx, goose.NSteps(steps))
-		if err != nil {
+		if err := m.Steps(-steps); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 			return fmt.Errorf("down: %w", err)
 		}
-		fmt.Printf("migrate: down %d 个迁移\n", n)
+		v, _ := m.Version()
+		fmt.Printf("migrate: down %d 完成，version=%d\n", steps, v)
 		return nil
 	case "version":
-		v, err := g.GetDBVersion(ctx)
+		v, dirty, err := m.Version()
 		if err != nil {
 			return fmt.Errorf("version: %w", err)
 		}
-		fmt.Printf("migrate: version %d\n", v)
+		fmt.Printf("migrate: version=%d dirty=%t\n", v, dirty)
 		return nil
 	case "force":
 		if len(args) < 2 {
@@ -102,15 +97,19 @@ func run(args []string) error {
 		if err != nil {
 			return fmt.Errorf("force: 版本号非法 %q", args[1])
 		}
-		if err := g.SetDBVersion(ctx, v); err != nil {
+		if err := m.Force(int(v)); err != nil {
 			return fmt.Errorf("force: %w", err)
 		}
-		fmt.Printf("migrate: force version %d\n", v)
+		fmt.Printf("migrate: force version=%d\n", v)
 		return nil
 	default:
 		return fmt.Errorf("未知子命令 %q（up|down <n>|version|force <version>）", args[0])
 	}
 }
 
-// 编译期确认 embed 目录存在（control 包提供嵌入文件列表）。
-var _ = control.Files
+// migrationsFS 把 migrations 模块的 embed.FS 适配为 fs.FS（iofs.New 需要）。
+type migrationsFS struct{}
+
+func (migrationsFS) Open(name string) (fs.File, error) {
+	return migrationsql.FS.Open(name)
+}

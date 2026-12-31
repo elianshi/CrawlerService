@@ -107,10 +107,11 @@ def _literal_ip(host: str) -> IPv4Address | IPv6Address | None:
         return IPv4Address(host)
     except ValueError:
         pass
-    try:
-        return IPv6Address(host)
-    except ValueError:
-        pass
+    if ":" in host:
+        try:
+            return IPv6Address(host)
+        except ValueError:
+            return None
     # 短格式（2130706433 / 0177.0.0.1 / 0x7f.1 / 127.1）
     from crawl_runtime.guard.normalize import _short_form_ip
 

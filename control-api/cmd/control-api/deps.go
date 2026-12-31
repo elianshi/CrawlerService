@@ -31,7 +31,9 @@ func runMigrate(args []string) error {
 	if err := env.ValidateForMigrate(); err != nil {
 		return err
 	}
-	src, err := iofs.New(fs.FS(migrationsFS{}), "control")
+	// migrations/control 的 embed.FS 根即 control/ 目录（embed.go 在 control/ 内），
+	// iofs 直接以 "." 为路径。
+	src, err := iofs.New(fs.FS(migrationsFS{}), ".")
 	if err != nil {
 		return fmt.Errorf("迁移文件: %w", err)
 	}

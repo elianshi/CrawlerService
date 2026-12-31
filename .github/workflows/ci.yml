@@ -82,7 +82,7 @@ jobs:
         uses: golangci/golangci-lint-action@v7
         with:
           working-directory: ${{ matrix.service }}
-          version: v2.1  # go.mod target go1.26.0：v1.64.8 内置 go1.24 不够，钉 v2 线；v2 线需 action v7
+          version: v2.16.0  # go.mod target go1.26.0：v1.64.8/v2.1.x 内置 go1.24 不够，取最新 v2 线；v2 线需 action v7
 
   python:
     name: python (${{ matrix.service }})

@@ -130,6 +130,13 @@ class MirrorSiteHandler(BaseHTTPRequestHandler):
             self.wfile.write(b"not found")
             return
         status, content_type, headers, body = route
+        # 条件请求：If-None-Match 命中 ETag → 304（空体）
+        inm = self.headers.get("If-None-Match")
+        etag = headers.get("ETag") or headers.get("etag")
+        if status == 200 and inm and etag and inm == etag:
+            self.send_response(304)
+            self.end_headers()
+            return
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         for k, v in headers.items():

@@ -41,7 +41,7 @@ describe('usePlanEditor', () => {
       { op: 'set', path: '/page_archetypes/0/fetch/mode', value: 'browser' },
     ])
     // 草稿带旧值（oldValue 来自当前 plan）
-    const maxPagesDraft = editor.entries.find((e) => e.field === 'scope.max_pages')
+    const maxPagesDraft = editor.drafts.get('scope.max_pages@*')
     expect(maxPagesDraft?.oldValue).toBe(500)
     expect(maxPagesDraft?.newValue).toBe(800)
     await nextTick()
@@ -49,17 +49,20 @@ describe('usePlanEditor', () => {
 
   it('pattern 增删操作输出 {pattern, reason} 且 add 用 newValue、remove 用 oldValue', () => {
     const { editor } = makeEditor()
-    editor.setDraft('scope.exclude_patterns', null, 'add_exclude_pattern', { pattern: '^/faq/' }, 'FAQ 不需要')
+    // 两个不同字段各自成草稿（同字段同 index 会互相覆盖）
+    editor.setDraft('scope.include_patterns', null, 'add_include_pattern', { pattern: '^/faq/' }, 'FAQ 不需要')
     editor.setDraft('scope.exclude_patterns', null, 'remove_exclude_pattern', undefined)
 
     const edits = editor.toEdits()
-    expect(edits[0]).toEqual({
-      op: 'add_exclude_pattern',
-      path: '/scope/exclude_patterns',
+    const add = edits.find((e) => e.op === 'add_include_pattern')
+    const remove = edits.find((e) => e.op === 'remove_exclude_pattern')
+    expect(add).toEqual({
+      op: 'add_include_pattern',
+      path: '/scope/include_patterns',
       value: { pattern: '^/faq/', reason: 'FAQ 不需要' },
     })
     // remove：value 取旧值中第一个 pattern（fixture 第一条是 ^/blog/）
-    expect(edits[1]).toEqual({
+    expect(remove).toEqual({
       op: 'remove_exclude_pattern',
       path: '/scope/exclude_patterns',
       value: { pattern: '^/blog/' },

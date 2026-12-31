@@ -41,11 +41,11 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("迁移文件: %w", err)
 	}
-	db, err := pgx.WithURL(env.MigrationDatabaseURL)
+	db, err := pgx5.New(&pgx5.Config{MigrationsTable: "schema_migrations"})
 	if err != nil {
 		return fmt.Errorf("迁移库连接: %w", err)
 	}
-	m, err := migrate.NewWithInstance("iofs", src, "pgx", db)
+	m, err := migrate.NewWithInstance("iofs", src, "pgx5", db)
 	if err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
@@ -59,7 +59,7 @@ func run(args []string) error {
 		if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 			return fmt.Errorf("up: %w", err)
 		}
-		v, _ := m.Version()
+		v, _, _ := m.Version()
 		fmt.Printf("migrate: up 完成，version=%d\n", v)
 		return nil
 	case "down":
@@ -74,7 +74,7 @@ func run(args []string) error {
 		if err := m.Steps(-steps); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 			return fmt.Errorf("down: %w", err)
 		}
-		v, _ := m.Version()
+		v, _, _ := m.Version()
 		fmt.Printf("migrate: down %d 完成，version=%d\n", steps, v)
 		return nil
 	case "version":

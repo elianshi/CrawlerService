@@ -63,11 +63,9 @@ def build_pinned_pool(
     pins: dict[str, str],
     *,
     ssl_context: ssl.SSLContext | None = None,
-    timeout: httpcore.Timeout | None = None,
-    limits: httpcore.ConnectionPoolLimits | None = None,
     http2: bool = True,
 ) -> httpcore.AsyncConnectionPool:
-    """带固定 IP 后端 + 原主机 SNI 的连接池。"""
+    """带固定 IP 后端 + 原主机 SNI 的连接池（超时经 httpx.Timeout 传入请求）。"""
     kwargs: dict[str, typing.Any] = {
         "network_backend": make_pinned_backend(pins),
         "http2": http2,
@@ -75,8 +73,4 @@ def build_pinned_pool(
     }
     if ssl_context is not None:
         kwargs["ssl_context"] = ssl_context
-    if timeout is not None:
-        kwargs["timeout"] = timeout
-    if limits is not None:
-        kwargs["limits"] = limits
     return httpcore.AsyncConnectionPool(**kwargs)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -17,13 +18,13 @@ import (
 // ── fake pool ────────────────────────────────────────────────────────
 
 type fakePool struct {
-	execErr    error
-	lastExec   []any
-	row        pgx.Row
-	rows       pgx.Rows
-	queryErr   error
-	lastQuery  []any
-	lastSQL    string
+	execErr   error
+	lastExec  []any
+	row       pgx.Row
+	rows      pgx.Rows
+	queryErr  error
+	lastQuery []any
+	lastSQL   string
 }
 
 func (f *fakePool) Exec(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
@@ -61,7 +62,18 @@ type fakeRows struct {
 	idx   int
 }
 
-func (f *fakeRows) Next() bool { f.idx++; return f.idx < len(f.items) }
+func (f *fakeRows) Next() bool {
+	f.idx++
+	return f.idx-1 < len(f.items)
+}
+func (f *fakeRows) Close()                                       {}
+func (f *fakeRows) CommandTag() pgconn.CommandTag                { return pgconn.NewCommandTag("SELECT 1") }
+func (f *fakeRows) FieldDescriptions() []pgconn.FieldDescription { return nil }
+func (f *fakeRows) RawValues() [][]byte                          { return nil }
+func (f *fakeRows) Conn() *pgx.Conn                              { return nil }
+func (f *fakeRows) Values() ([]any, error)                       { return nil, nil }
+func (f *fakeRows) Err() error                                   { return nil }
+func (f *fakeRows) TypeMap() *pgtype.Map                         { return nil }
 func (f *fakeRows) Scan(dest ...any) error {
 	if f.idx-1 >= len(f.items) {
 		return pgx.ErrNoRows
@@ -75,11 +87,13 @@ func (f *fakeRows) Scan(dest ...any) error {
 		case *string:
 			*dst = row[i].(string)
 		case **string:
-			if row[i] == nil {
+			switch v := row[i].(type) {
+			case nil:
 				*dst = nil
-			} else {
-				v := row[i].(string)
+			case string:
 				*dst = &v
+			case *string:
+				*dst = v
 			}
 		case *time.Time:
 			*dst = row[i].(time.Time)
@@ -87,12 +101,11 @@ func (f *fakeRows) Scan(dest ...any) error {
 	}
 	return nil
 }
-func (f *fakeRows) Close() error { return nil }
 
 // ── guard client（测试用：固定响应）───────────────────────────────────
 
 func newGuardClient(status int, body string, err error) *guard.Client {
-	return guard.NewClient(Options{BaseURL: "http://guard.test", Token: "tok", Timeout: time.Second})
+	return guard.NewClient(guard.Options{BaseURL: "http://guard.test", Token: "tok", Timeout: time.Second})
 }
 
 func TestService_Create_RejectsBadURL(t *testing.T) {
@@ -165,7 +178,7 @@ func TestService_Create_GuardReject(t *testing.T) {
 
 func TestService_Create_GuardRejectViaHTTP(t *testing.T) {
 	pool := &fakePool{}
-	svc := NewService(pool, guard.NewClient(Options{BaseURL: "http://127.0.0.1:1", Timeout: time.Second}))
+	svc := NewService(pool, guard.NewClient(guard.Options{BaseURL: "http://127.0.0.1:1", Timeout: time.Second}))
 	// BaseURL 无服务 → 网络错误 → 失败关闭 → 500 internal
 	out, apiErr := svc.Create(context.Background(), "t1", "", CreateAnalysisRequest{URL: "https://example.com"})
 	assert.Nil(t, out)
@@ -188,7 +201,7 @@ func TestService_Create_GuardRejectReason(t *testing.T) {
 	// 直接测错误映射：guard reject 的三种 code → 400 + typed code
 	// （经 guard.Client 的 Check 返回，构造 httptest server）
 	pool := &fakePool{}
-	gc := guard.NewClient(Options{BaseURL: "http://127.0.0.1:1"})
+	gc := guard.NewClient(guard.Options{BaseURL: "http://127.0.0.1:1"})
 	svc := NewService(pool, gc)
 	// BaseURL 不可达 → 500（失败关闭），拒绝路径在 guard 包单测覆盖
 	out, apiErr := svc.Create(context.Background(), "t1", "", CreateAnalysisRequest{URL: "https://x.example.com"})

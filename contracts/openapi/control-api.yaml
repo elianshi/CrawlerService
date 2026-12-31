@@ -83,22 +83,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [url]
-              properties:
-                url: {type: string, format: uri, description: 入口 URL（http/https）}
-                intent: {type: string, maxLength: 2000, description: 用户意图；空则默认意图}
-                options:
-                  type: object
-                  additionalProperties: false
-                  properties:
-                    language_hints: {type: array, items: {type: string}}
-                    max_pages: {type: integer, minimum: 1, maximum: 1000000}
-                    max_llm_cost_micros: {type: integer, minimum: 0, description: 分析预算覆盖（默认 $0.10）}
-                    knowledge_base_id: {type: string, description: 目标知识库}
-                    kb_connection_id: {type: ["string", "null"], description: 外部 KB 适配器连接}
-                    auto_approve: {type: boolean, default: false}
+              $ref: "#/components/schemas/CreateAnalysisRequest"
       responses:
         "201":
           description: 已创建
@@ -109,17 +94,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [analysis_id, status, created_at, links]
-                properties:
-                  analysis_id: {type: string, pattern: "^an_[0-9A-Za-z]+$"}
-                  status: {enum: [queued, analyzing, ready, failed, cancelled]}
-                  created_at: {type: string, format: date-time}
-                  links:
-                    type: object
-                    properties:
-                      self: {type: string}
-                      events: {type: string}
+                $ref: "#/components/schemas/AnalysisCreatedResponse"
         "400":
           $ref: "#/components/responses/Error"
         "401":
@@ -162,29 +137,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [analysis_id, status]
-                properties:
-                  analysis_id: {type: string, pattern: "^an_[0-9A-Za-z]+$"}
-                  status: {enum: [queued, analyzing, ready, failed, cancelled]}
-                  input:
-                    type: object
-                    properties:
-                      url: {type: string}
-                      intent: {type: ["string", "null"]}
-                  site_profile:
-                    allOf:
-                      - {type: ["object", "null"]}
-                      - $ref: "../site-profile.schema.json"
-                  latest_plan:
-                    type: ["object", "null"]
-                    description: 摘要（完整计划走 GET /v1/plans/{id}）
-                    properties:
-                      plan_id: {type: string}
-                      version: {type: integer}
-                      status: {type: string}
-                  error: {type: ["object", "null"]}
-                  created_at: {type: string, format: date-time}
+                $ref: "#/components/schemas/AnalysisDetailResponse"
         "404":
           $ref: "#/components/responses/Error"
   /v1/analyses/{analysis_id}/events:
@@ -230,73 +183,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [plan_id, analysis_id, version, status, source, plan, editable_fields]
-                properties:
-                  plan_id: {type: string, pattern: "^pl_[0-9A-Za-z]+$"}
-                  analysis_id: {type: string}
-                  version: {type: integer, minimum: 1}
-                  status: {enum: [draft, validated, approved, frozen, superseded, rejected]}
-                  source: {enum: [draft, dry_run_fix, human_edit, runtime_replan]}
-                  supersedes: {type: ["integer", "null"]}
-                  created_by: {type: string}
-                  approved_by: {type: ["string", "null"]}
-                  approved_at: {type: ["string", "null"], format: date-time}
-                  frozen_at: {type: ["string", "null"], format: date-time}
-                  created_at: {type: string, format: date-time}
-                  plan:
-                    $ref: "../crawl-plan.schema.json"
-                  dry_run:
-                    type: ["object", "null"]
-                    description: 干跑摘要（checks/estimated_*/sample_yield；结构见 dry_runs 表与 docs/05 §3.3）
-                    properties:
-                      status: {enum: [running, passed, failed]}
-                      checks:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            check_id: {type: string}
-                            status: {enum: [passed, failed, requires_human]}
-                            detail: {type: ["string", "null"]}
-                      estimated_pages: {type: ["integer", "null"]}
-                      estimated_duration_sec: {type: ["integer", "null"]}
-                      estimated_llm_cost_micros: {type: ["integer", "null"]}
-                      sample_yield:
-                        type: array
-                        items:
-                          type: object
-                          properties:
-                            url: {type: string}
-                            markdown_chars: {type: integer}
-                            quality: {type: number}
-                  editable_fields:
-                    type: array
-                    description: 服务端白名单（P1 冻结 11 项，含 scope.include_patterns）
-                    items:
-                      type: string
-                      enum:
-                        - scope.max_pages
-                        - scope.exclude_patterns
-                        - scope.include_patterns
-                        - scope.allowed_hosts
-                        - strategy.per_host.delay_ms
-                        - page_archetypes[*].fetch.mode
-                        - knowledge.knowledge_base_id
-                        - knowledge.kb_connection_id
-                        - knowledge.chunking
-                        - budget.max_llm_cost_micros
-                        - recrawl.enabled
-                  revisions:
-                    type: array
-                    description: 修订摘要（完整 diff 走 GET /v1/plans/{id}/revisions）
-                    items:
-                      type: object
-                      properties:
-                        version: {type: integer}
-                        source: {type: string}
-                        created_at: {type: string, format: date-time}
-                        note: {type: ["string", "null"]}
+                $ref: "#/components/schemas/PlanDetailResponse"
         "404":
           $ref: "#/components/responses/Error"
     patch:
@@ -314,40 +201,14 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [base_version, edits]
-              properties:
-                base_version: {type: integer, minimum: 1}
-                note: {type: string}
-                edits:
-                  type: array
-                  minItems: 1
-                  items:
-                    type: object
-                    additionalProperties: false
-                    required: [op, path]
-                    properties:
-                      op:
-                        enum: [set, add_exclude_pattern, remove_exclude_pattern, add_include_pattern, remove_include_pattern]
-                      path:
-                        type: string
-                        description: JSON Pointer；数组元素用 [n] 索引（如 /page_archetypes/0/fetch/mode、/scope/max_pages）
-                      value: {}
+              $ref: "#/components/schemas/EditPlanRequest"
       responses:
         "200":
           description: 编辑成功（新版本）
           content:
             application/json:
               schema:
-                type: object
-                required: [plan_id, version, status, requires_dry_run]
-                properties:
-                  plan_id: {type: string}
-                  version: {type: integer}
-                  status: {enum: [draft, validated, approved, frozen, superseded, rejected]}
-                  requires_dry_run: {type: boolean}
-                  validation: {type: object}
+                $ref: "#/components/schemas/EditPlanResponse"
         "400":
           $ref: "#/components/responses/Error"
         "404":

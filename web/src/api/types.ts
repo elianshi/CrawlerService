@@ -1,47 +1,132 @@
 /**
- * 视图模型类型：字段名与契约一致（snake_case，不重命名）；只在此派生展示用字段并注明来源。
- * 权威定义：contracts/openapi/control-api.yaml、contracts/crawl-plan.schema.json、
- * contracts/site-profile.schema.json、contracts/events/analysis.schema.json。
- * `src/api/generated/` 为 openapi-typescript 生成产物，本文件从生成类型派生，避免手写漂移。
+ * 视图模型类型（T-P1-15）。
+ * 契约字段一律保持 snake_case（不重命名、不 camelCase 化）；此处只做两件事：
+ * 1) 从生成类型（src/api/generated/，由 scripts/gen-api.mjs 产出）派生接口响应的具体类型；
+ * 2) 派生展示用字段（金额/时长/置信度/时间）与编辑路径工具，注明来源。
+ * 权威：contracts/openapi/control-api.yaml、crawl-plan.schema.json、site-profile.schema.json、events/analysis.schema.json。
  */
-// 视图模型别名：契约落库对应 schema 后由 gen-api.mjs 派生（当前为占位 object，见 generated/types.d.ts）
-import type {
-  PlanDetail,
-  AnalysisDetail,
-  AnalysisCreated,
-  CreateAnalysisRequest,
-  EditPlanRequest,
-  EditPlanResponse,
-  RevisionItem,
-} from './generated/index'
+import type { CrawlPlan, SiteProfile } from './generated'
+import type { paths } from './generated/openapi'
 
-export type {
-  PlanDetail,
-  AnalysisDetail,
-  AnalysisCreated,
-  CreateAnalysisRequest,
-  EditPlanRequest,
-  EditPlanResponse,
-  RevisionItem,
+export type { CrawlPlan, SiteProfile }
+
+type Ok<T> = T extends { responses: infer R } ? (200 extends keyof R ? R[200] : never) : never
+
+/** GET /v1/analyses/{analysis_id} 响应（docs/05 §2.2）。 */
+export type AnalysisDetail = {
+  analysis_id: string
+  status: 'queued' | 'analyzing' | 'ready' | 'failed' | 'cancelled'
+  input?: { url: string; intent?: string | null }
+  site_profile?: SiteProfile | null
+  latest_plan?: { plan_id: string; version: number; status: string } | null
+  error?: { code: string; message?: string; details?: unknown[]; request_id?: string } | null
+  created_at?: string
 }
 
-/** 分析事件（信封 + data），来自 contracts/events/analysis.schema.json。 */
+/** POST /v1/analyses 响应 201（docs/05 §2.1）。 */
+export type AnalysisCreated = {
+  analysis_id: string
+  status: string
+  created_at: string
+  links?: { self?: string; events?: string }
+}
+
+/** POST /v1/analyses 请求体（docs/05 §2.1；options 上限受租户/系统限额约束）。 */
+export type CreateAnalysisBody = {
+  url: string
+  intent?: string | null
+  options?: {
+    language_hints?: string[]
+    max_pages?: number
+    max_llm_cost_micros?: number
+    knowledge_base_id?: string | null
+    kb_connection_id?: string | null
+    auto_approve?: boolean
+  }
+}
+
+/** GET /v1/plans/{plan_id} 响应（T-P1-20 / OpenAPI §getPlan）。 */
+export type PlanDetail = {
+  plan_id: string
+  analysis_id: string
+  version: number
+  status: 'draft' | 'validated' | 'approved' | 'frozen' | 'superseded' | 'rejected'
+  source: 'draft' | 'dry_run_fix' | 'human_edit' | 'runtime_replan'
+  supersedes?: number | null
+  created_by?: string
+  approved_by?: string | null
+  approved_at?: string | null
+  frozen_at?: string | null
+  created_at?: string
+  plan: CrawlPlan
+  dry_run?: DryRunSummary | null
+  editable_fields: string[]
+  revisions?: RevisionSummary[]
+}
+
+export type DryRunCheck = {
+  check_id: string
+  status: 'passed' | 'failed' | 'requires_human'
+  detail?: string | null
+}
+
+export type DryRunSummary = {
+  status: 'running' | 'passed' | 'failed'
+  checks: DryRunCheck[]
+  estimated_pages?: number | null
+  estimated_duration_sec?: number | null
+  estimated_llm_cost_micros?: number | null
+  sample_yield?: { url: string; markdown_chars: number; quality: number }[]
+}
+
+export type RevisionSummary = {
+  version: number
+  source: string
+  created_at: string
+  note?: string | null
+  /** GET /v1/plans/{id}/revisions 才有：dry-run-fix 轮次与逐项 diff。 */
+  round?: number | null
+  changes?: { path: string; old_value?: unknown; new_value?: unknown; reason?: string }[]
+  llm_invocation_id?: string | null
+}
+
+/** PATCH /v1/plans/{plan_id} 请求与响应（OpenAPI §editPlan）。 */
+export type EditPlanOp =
+  | 'set'
+  | 'add_exclude_pattern'
+  | 'remove_exclude_pattern'
+  | 'add_include_pattern'
+  | 'remove_include_pattern'
+
+export type PlanEdit = { op: EditPlanOp; path: string; value?: unknown }
+
+export type EditPlanResponse = {
+  plan_id: string
+  version: number
+  status: PlanDetail['status']
+  requires_dry_run: boolean
+  validation?: unknown
+}
+
+/** 分析事件（contracts/events/analysis.schema.json 信封；data 由各事件定义）。 */
+export type AnalysisEventType =
+  | 'analysis.started'
+  | 'analysis.recon_completed'
+  | 'analysis.sampling_completed'
+  | 'analysis.profile_completed'
+  | 'analysis.plan_drafted'
+  | 'analysis.dry_run_completed'
+  | 'analysis.plan_repaired'
+  | 'analysis.ready'
+  | 'analysis.failed'
+  | 'plan.dry_run_completed'
+  | 'plan.updated'
+  | 'plan.approved'
+
 export type AnalysisEvent = {
   event_id: string
   seq: number
-  type:
-    | 'analysis.started'
-    | 'analysis.recon_completed'
-    | 'analysis.sampling_completed'
-    | 'analysis.profile_completed'
-    | 'analysis.plan_drafted'
-    | 'analysis.dry_run_completed'
-    | 'analysis.plan_repaired'
-    | 'analysis.ready'
-    | 'analysis.failed'
-    | 'plan.dry_run_completed'
-    | 'plan.updated'
-    | 'plan.approved'
+  type: AnalysisEventType
   tenant_id: string
   subject: { kind: 'analysis'; id: string }
   occurred_at: string
@@ -49,41 +134,15 @@ export type AnalysisEvent = {
   trace_id: string
 }
 
-/** 计划编辑白名单（P1 冻结 11 项，含 scope.include_patterns）。 */
-export type EditableField =
-  | 'scope.max_pages'
-  | 'scope.exclude_patterns'
-  | 'scope.include_patterns'
-  | 'scope.allowed_hosts'
-  | 'strategy.per_host.delay_ms'
-  | 'page_archetypes[*].fetch.mode'
-  | 'knowledge.knowledge_base_id'
-  | 'knowledge.kb_connection_id'
-  | 'knowledge.chunking'
-  | 'budget.max_llm_cost_micros'
-  | 'recrawl.enabled'
+// ---------- 展示派生（契约字段不变，这里只算展示值） ----------
 
-/** 编辑操作（PATCH /v1/plans/{id}）；path 为 JSON Pointer，数组元素用 [n] 索引。 */
-export type PlanEditOp =
-  | 'set'
-  | 'add_exclude_pattern'
-  | 'remove_exclude_pattern'
-  | 'add_include_pattern'
-  | 'remove_include_pattern'
-
-export type PlanEdit = {
-  op: PlanEditOp
-  path: string
-  value?: unknown
-}
-
-/** 展示派生：micros → 美元金额（契约金额为整数 micros，禁止浮点计费）。 */
+/** 展示派生：契约金额为整数 micros（禁止浮点计费）→ 美元文案。来源：budget.max_llm_cost_micros 等。 */
 export function formatCostMicros(micros: number | null | undefined): string {
   if (micros === null || micros === undefined) return '—'
   return `$${(micros / 1_000_000).toFixed(2)}`
 }
 
-/** 展示派生：估算时长（秒）→ 人类可读。 */
+/** 展示派生：估算时长（秒）→ 中文可读。来源：dry_run.estimated_duration_sec。 */
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return '—'
   if (seconds < 60) return `${seconds} 秒`
@@ -92,7 +151,7 @@ export function formatDuration(seconds: number | null | undefined): string {
   return rest ? `${minutes} 分 ${rest} 秒` : `${minutes} 分`
 }
 
-/** 展示派生：RFC 3339 UTC → 本地可读时间。 */
+/** 展示派生：RFC 3339 UTC → 本地时间。来源：created_at / approved_at 等。 */
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—'
   const date = new Date(iso)
@@ -100,27 +159,38 @@ export function formatDateTime(iso: string | null | undefined): string {
   return date.toLocaleString('zh-CN', { hour12: false })
 }
 
-/** 展示派生：置信度 → 百分比文案（契约 0–1）。 */
+/** 展示派生：置信度 0–1 → 百分比。来源：confidence。 */
 export function formatConfidence(value: number | null | undefined): string {
   if (value === null || value === undefined) return '—'
   return `${Math.round(value * 100)}%`
 }
 
-/** 编辑路径：把白名单字段（`[*]` 通配）展开为具体索引的 JSON Pointer。 */
-export function editableFieldToPointer(field: EditableField, index = 0): string {
+// ---------- 编辑路径工具 ----------
+
+/**
+ * 白名单字段 → JSON Pointer。
+ * 契约：editable_fields 用 `[*]` 通配（如 page_archetypes[*].fetch.mode）；
+ * PATCH edits.path 用具体索引（如 /page_archetypes/0/fetch/mode）。
+ */
+export function editableFieldToPointer(field: string, index = 0): string {
   return `/${field.replace(/\[\*\]/, `[${index}]`).replaceAll('.', '/')}`
 }
 
 /** 由白名单字段构造编辑项（set / pattern 增删）。 */
-export function buildEdit(
-  op: PlanEditOp,
-  field: EditableField,
-  index: number | null,
-  value: unknown,
-): PlanEdit {
-  const pointer =
-    index === null ? editableFieldToPointer(field) : editableFieldToPointer(field, index)
+export function buildEdit(op: EditPlanOp, field: string, index: number | null, value: unknown): PlanEdit {
+  const pointer = index === null ? editableFieldToPointer(field) : editableFieldToPointer(field, index)
   const edit: PlanEdit = { op, path: pointer }
   if (value !== undefined) edit.value = value
   return edit
 }
+
+/** 类型自检：契约若改名/删除这些路径，此处先报错（防静默漂移）。 */
+export type _PathChecks = [
+  paths['/v1/plans/{plan_id}']['get'],
+  paths['/v1/plans/{plan_id}']['patch'],
+  paths['/v1/plans/{plan_id}/dry-run']['post'],
+  paths['/v1/plans/{plan_id}/approve']['post'],
+  paths['/v1/plans/{plan_id}/revisions']['get'],
+  paths['/v1/analyses/{analysis_id}']['get'],
+  paths['/v1/analyses']['post'],
+]

@@ -56,7 +56,7 @@ func New(ctx context.Context, o Options) (*Store, error) {
 func (s *Store) Ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if _, err := s.Client.BucketExists(ctx, s.bucket); err != nil {
+	if _, err := s.BucketExists(ctx, s.bucket); err != nil {
 		return fmt.Errorf("object_store: %w", err)
 	}
 	return nil

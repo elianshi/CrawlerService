@@ -11,11 +11,13 @@ linters:
     - unused
   disable:
     - errcheck # 骨架阶段：显式忽略的 _ = 赋值较多，后续任务卡收紧
+  exclusions:
+    paths:
+      - bin # golangci-lint v2：v1 的 issues.exclude-dirs 移至此（linters/formatters 各一份）
 
 formatters:
   enable:
     - gofmt
-
-issues:
-  exclude-dirs:
-    - bin
+  exclusions:
+    paths:
+      - bin

@@ -241,7 +241,7 @@ func (s *Service) Create(ctx context.Context, tenantID, idemKey string, req Crea
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, errConflict("idempotency_key_conflict", "idempotency_key 冲突", Detail{"field": "idempotency_key"})
 		}
-		return nil, errInternal("创建分析失败")
+		return nil, errInternal("创建分析失败: " + err.Error())
 	}
 
 	out := &AnalysisCreatedResponse{

@@ -89,15 +89,27 @@ func (c *Client) Check(ctx context.Context, url string) (*GuardReject, *CheckRes
 		return nil, &CheckResult{Host: out.Host, Port: out.Port, IPs: out.IPs}, nil
 	}
 
-	// 非 200：runtime 返回 GuardReject 信封或错误信封。
+	// 非 200：runtime 返回 GuardReject 信封。FastAPI HTTPException 会把信封
+	// 包进 detail（{"detail":{"error":{...}}}），两层都兼容。
 	var rej struct {
 		Error struct {
 			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
+		Detail struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		} `json:"detail"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&rej); err == nil && rej.Error.Code != "" {
-		return &GuardReject{Code: rej.Error.Code, Message: rej.Error.Message}, nil, nil
+	if err := json.NewDecoder(resp.Body).Decode(&rej); err == nil {
+		if rej.Error.Code != "" {
+			return &GuardReject{Code: rej.Error.Code, Message: rej.Error.Message}, nil, nil
+		}
+		if rej.Detail.Error.Code != "" {
+			return &GuardReject{Code: rej.Detail.Error.Code, Message: rej.Detail.Error.Message}, nil, nil
+		}
 	}
 	return nil, nil, fmt.Errorf("guard: runtime 状态 %d", resp.StatusCode)
 }

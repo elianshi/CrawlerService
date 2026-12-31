@@ -44,6 +44,23 @@ func TestClient_Check_Reject(t *testing.T) {
 	assert.Equal(t, "url_blocked_private_address", rej.Code)
 }
 
+func TestClient_Check_RejectWrappedInDetail(t *testing.T) {
+	// FastAPI HTTPException 信封：{"detail":{"error":{...}}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"detail":{"error":{"code":"url_blocked_private_address","message":"host 192.168.1.1 is forbidden"}}}`))
+	}))
+	defer srv.Close()
+
+	c := NewClient(Options{BaseURL: srv.URL})
+	rej, res, err := c.Check(context.Background(), "http://192.168.1.1")
+	require.NoError(t, err)
+	assert.Nil(t, res)
+	require.NotNil(t, rej)
+	assert.Equal(t, "url_blocked_private_address", rej.Code)
+	assert.Contains(t, rej.Message, "forbidden")
+}
+
 func TestClient_Check_ServerError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

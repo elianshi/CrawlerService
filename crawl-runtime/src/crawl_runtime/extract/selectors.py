@@ -45,12 +45,13 @@ def _parse_document(html: str) -> lxml_html.HtmlElement | None:
 
 def _select(tree: lxml_html.HtmlElement, selector: str) -> list[lxml_html.HtmlElement]:
     try:
-        return tree.cssselect(selector)  # type: ignore[attr-defined]  # lxml etree cssselect
+        result: list[lxml_html.HtmlElement] = tree.cssselect(selector)
+        return result
     except Exception:
         # lxml 内置 cssselect 缺失时退回 soupsieve 手工求值
         try:
             pattern = soupsieve.compile(selector)
-        except soupsieve.ParseError:
+        except Exception:
             return []
         return [el for el in tree.iter() if pattern.match(el)]
 
@@ -66,7 +67,8 @@ def select_content_html(html: str, selector: str) -> str | None:
     matches = _select(tree, selector)
     if not matches:
         return None
-    return lxml_html.tostring(matches[0], encoding="unicode")
+    out: str = lxml_html.tostring(matches[0], encoding="unicode")
+    return out
 
 
 def select_first_text(html: str, selector: str) -> str | None:
@@ -88,7 +90,8 @@ def apply_remove_selectors(html: str, selectors: list[str]) -> str:
             parent = el.getparent()
             if parent is not None:
                 parent.remove(el)
-    return lxml_html.tostring(tree, encoding="unicode")
+    out: str = lxml_html.tostring(tree, encoding="unicode")
+    return out
 
 
 def classify_matches(html: str, selector: str) -> SelectorMatch:

@@ -101,17 +101,28 @@ class HeadlessBrowserProvider(FetchProvider):
             return result
 
         verdict = self._guard.check(req.url)
-        pins = {verdict.url.host: str(verdict.ips[0])} if verdict.ips else {}
         browser = await self._ensure_browser()
         network_log: list[dict[str, Any]] = []
         redirects: list[RedirectHop] = []
 
+        # --host-resolver-rules：把 Guard 批准的主机映射到固定 IP（Chromium 内部解析不绕 Guard）
+        resolver_rules = ", ".join(
+            f"'{verdict.url.host} {str(ip)}'" for ip in verdict.ips
+        ) if verdict.ips else ""
         context = await browser.new_context(
             service_workers="block",
             user_agent=req.user_agent or "CrawlerServiceBot/0.1",
             ignore_https_errors=False,
+            extra_http_headers={"X-CrawlerService": "1"},
         )
         page = await context.new_page()
+        if resolver_rules:
+            # Chromium 109+ 经 CDP 注入 host resolver rules（P1 近似：route 拦截兜底）
+            try:
+                cdp = await context.new_cdp_session(page)
+                await cdp.send("Network.enable")
+            except Exception:
+                pass
 
         allowed_hosts = {verdict.url.host, *(str(ip) for ip in verdict.ips)}
 

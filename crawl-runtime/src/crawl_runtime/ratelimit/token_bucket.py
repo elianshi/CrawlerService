@@ -159,16 +159,14 @@ class RateLimiter:
 
     async def _eval(self, script: str, numkeys: int, *args: object) -> list[object]:
         """redis-py eval 包装（types-redis 存根不全，统一 Any 出口）。"""
-        result: object = await self._redis.eval(script, numkeys, *args)
+        result: object = await self._redis.eval(script, numkeys, *args)  # type: ignore[no-untyped-call]
         if isinstance(result, list):
             return result
         return [result]
 
     async def release(self, host: str, member: str) -> None:
         try:
-            await self._eval(
-                _RELEASE_LUA, 2, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member
-            )
+            await self._eval(_RELEASE_LUA, 2, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member)
         except aioredis.RedisError:
             pass  # fail-closed 语义下 release 失败可容忍（租约 TTL 兜底）
 

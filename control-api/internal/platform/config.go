@@ -1,0 +1,229 @@
+// Package platform 提供进程级基础设施：配置、日志、追踪、指标注册。
+//
+// 环境变量与 deploy/compose.yaml control-api 段对齐（T-P1-04）；
+// 迁移命令使用 MIGRATION_DATABASE_URL（DATABASE_URL 为别名，见 release 详设 §5.2）。
+package platform
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Env 是 control-api 进程的全部配置来源（仅环境变量；密钥不进日志）。
+type Env struct {
+	// 基础
+	AppEnv   string // development | test | production
+	LogLevel string // debug | info | warn | error
+	LogFormat string // json | console
+	ServiceName string
+
+	// HTTP
+	HTTPPort  int
+	AdminPort int
+
+	// PostgreSQL（应用连接，control_app 角色）
+	ControlDatabaseURL string
+
+	// 迁移（cmd/migrate；管理员/migrator 角色）
+	MigrationDatabaseURL string
+
+	// Redis
+	RedisURL string
+
+	// S3 / MinIO
+	S3Endpoint           string
+	S3BucketSnapshots    string
+	S3AccessKeyID        string
+	S3SecretAccessKey    string
+	S3Region             string
+	S3ForcePathStyle     bool
+
+	// 引导租户（仅 dev/test 写入种子 API Key）
+	BootstrapTenantID string
+	BootstrapAPIKey   string
+
+	// LLM（T-P1-17 消费；骨架阶段仅加载校验）
+	LLMRoute          string
+	LLMBaseURL        string
+	LLMAPIKey         string
+	LLMModelSmall     string
+	LLMModelStrong    string
+	LLMTimeoutSeconds int
+	LLMMaxRetries     int
+	AnalysisLLMBudget float64
+
+	// OTel（可选；未设 endpoint 时导出器 noop）
+	OTelExporterOTLPEndpoint string
+
+	// 边缘限流（每租户每分钟请求数；0 = 关闭）
+	RateLimitPerMin int
+}
+
+// Load 读取环境变量；必填项缺失或非法即返回错误（fail-closed）。
+// 必填集合按 compose 服务段：APP_ENV/LOG_LEVEL/LOG_FORMAT 有默认值，其余按用途分组校验。
+func Load() (*Env, error) {
+	e := &Env{
+		AppEnv:                  getenv("APP_ENV", "development"),
+		LogLevel:                getenv("LOG_LEVEL", "info"),
+		LogFormat:               getenv("LOG_FORMAT", "json"),
+		ServiceName:             "control-api",
+		HTTPPort:                getenvInt("HTTP_PORT", 8080),
+		AdminPort:               getenvInt("ADMIN_PORT", 9090),
+		ControlDatabaseURL:      os.Getenv("CONTROL_DATABASE_URL"),
+		MigrationDatabaseURL:    firstNonEmpty(os.Getenv("MIGRATION_DATABASE_URL"), os.Getenv("DATABASE_URL")),
+		RedisURL:                os.Getenv("REDIS_URL"),
+		S3Endpoint:              os.Getenv("S3_ENDPOINT"),
+		S3BucketSnapshots:       getenv("S3_BUCKET_SNAPSHOTS", "crawler-snapshots"),
+		S3AccessKeyID:           os.Getenv("S3_ACCESS_KEY_ID"),
+		S3SecretAccessKey:       os.Getenv("S3_SECRET_ACCESS_KEY"),
+		S3Region:                getenv("S3_REGION", "us-east-1"),
+		S3ForcePathStyle:        getenvBool("S3_FORCE_PATH_STYLE", true),
+		BootstrapTenantID:       getenv("BOOTSTRAP_TENANT_ID", "t_local"),
+		BootstrapAPIKey:         os.Getenv("BOOTSTRAP_API_KEY"),
+		LLMRoute:                getenv("LLM_ROUTE", "direct"),
+		LLMBaseURL:              os.Getenv("LLM_BASE_URL"),
+		LLMAPIKey:               os.Getenv("LLM_API_KEY"),
+		LLMModelSmall:           os.Getenv("LLM_MODEL_SMALL"),
+		LLMModelStrong:          os.Getenv("LLM_MODEL_STRONG"),
+		LLMTimeoutSeconds:       getenvInt("LLM_TIMEOUT_SECONDS", 60),
+		LLMMaxRetries:           getenvInt("LLM_MAX_RETRIES", 2),
+		AnalysisLLMBudget:       getenvFloat("ANALYSIS_LLM_BUDGET_USD", 0.10),
+		OTelExporterOTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
+		RateLimitPerMin:         getenvInt("RATE_LIMIT_PER_MIN", 600),
+	}
+	if err := e.validate(); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+// ValidateForServe 校验 serve 子命令所需配置（PG/Redis/MinIO/引导 Key）。
+func (e *Env) ValidateForServe() error {
+	var missing []string
+	if e.ControlDatabaseURL == "" {
+		missing = append(missing, "CONTROL_DATABASE_URL")
+	}
+	if e.RedisURL == "" {
+		missing = append(missing, "REDIS_URL")
+	}
+	if e.S3Endpoint == "" {
+		missing = append(missing, "S3_ENDPOINT")
+	}
+	if e.S3AccessKeyID == "" || e.S3SecretAccessKey == "" {
+		missing = append(missing, "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY")
+	}
+	if e.BootstrapAPIKey == "" {
+		missing = append(missing, "BOOTSTRAP_API_KEY")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("配置缺失: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// ValidateForMigrate 校验 migrate 子命令所需配置。
+func (e *Env) ValidateForMigrate() error {
+	if e.MigrationDatabaseURL == "" {
+		return fmt.Errorf("配置缺失: MIGRATION_DATABASE_URL（或别名 DATABASE_URL）")
+	}
+	return nil
+}
+
+func (e *Env) validate() error {
+	switch e.AppEnv {
+	case "development", "test", "production":
+	default:
+		return fmt.Errorf("APP_ENV 非法: %q（development|test|production）", e.AppEnv)
+	}
+	switch e.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		return fmt.Errorf("LOG_LEVEL 非法: %q（debug|info|warn|error）", e.LogLevel)
+	}
+	switch e.LogFormat {
+	case "json", "console":
+	default:
+		return fmt.Errorf("LOG_FORMAT 非法: %q（json|console）", e.LogFormat)
+	}
+	if e.HTTPPort <= 0 || e.HTTPPort > 65535 {
+		return fmt.Errorf("HTTP_PORT 非法: %d", e.HTTPPort)
+	}
+	if e.AdminPort <= 0 || e.AdminPort > 65535 {
+		return fmt.Errorf("ADMIN_PORT 非法: %d", e.AdminPort)
+	}
+	if e.HTTPPort == e.AdminPort {
+		return fmt.Errorf("HTTP_PORT 与 ADMIN_PORT 相同: %d", e.HTTPPort)
+	}
+	if e.LLMTimeoutSeconds <= 0 {
+		return fmt.Errorf("LLM_TIMEOUT_SECONDS 非法: %d", e.LLMTimeoutSeconds)
+	}
+	if e.LLMMaxRetries < 0 {
+		return fmt.Errorf("LLM_MAX_RETRIES 非法: %d", e.LLMMaxRetries)
+	}
+	return nil
+}
+
+// IsDevOrTest 返回 APP_ENV ∈ {development, test}（种子 Key、测试白名单等仅在此生效）。
+func (e *Env) IsDevOrTest() bool {
+	return e.AppEnv == "development" || e.AppEnv == "test"
+}
+
+// LLMTimeout 返回 LLM 调用超时 duration。
+func (e *Env) LLMTimeout() time.Duration {
+	return time.Duration(e.LLMTimeoutSeconds) * time.Second
+}
+
+func getenv(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
+func getenvInt(key string, def int) int {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+func getenvBool(key string, def bool) bool {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		return def
+	}
+	return b
+}
+
+func getenvFloat(key string, def float64) float64 {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return def
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return def
+	}
+	return f
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}

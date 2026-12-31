@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ipaddress import IPv4Address, IPv6Address
-from typing import Any
+from typing import Any, ClassVar
 
 from crawl_runtime.guard.resolver import GuardResolver, Resolution
 
@@ -72,7 +72,7 @@ class FakeRedis:
             wait_ms = int(((1 - tokens) / rate) * 1000)
         bucket["tokens"] = str(tokens)
         bucket["ts"] = str(now)
-        return [1 if tokens >= 0 else 0, wait_ms, int(tokens)]
+        return [1 if wait_ms == 0 else 0, wait_ms, int(tokens)]
 
     def _conc_eval(self, key: str, argv: list[str]) -> list[Any]:
         # 约定：argv = [now_ms, ttl_ms, limit, member]（numkeys=2 时 key 已剥离）
@@ -116,11 +116,11 @@ class FakeRedis:
 class MirrorSiteHandler(BaseHTTPRequestHandler):
     """本地镜像站：路径 → 响应表；记录访问日志（限速/robots 断言用）。"""
 
-    routes: dict[str, tuple[int, str, dict[str, str], bytes]] = {}
-    access_log: list[tuple[str, str]] = []
+    routes: ClassVar[dict[str, tuple[int, str, dict[str, str], bytes]]] = {}
+    access_log: ClassVar[list[tuple[str, str]]] = []
     lock = threading.Lock()
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         with MirrorSiteHandler.lock:
             self.access_log.append((self.command or "GET", self.path))
         route = self.routes.get(self.path)  # type: ignore[attr-defined]  # 子类注入
@@ -145,7 +145,7 @@ class MirrorSiteHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
 

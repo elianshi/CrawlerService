@@ -12,11 +12,11 @@ import json
 import pathlib
 
 import pytest
-
 from crawl_runtime.config import Settings
 from crawl_runtime.guard.dialer import PinnedNetworkBackend
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.guard import UrlGuard
+
 from tests.python.conftest import load_guard_cases, make_settings
 from tests.python.helpers import MockResolverBuilder
 
@@ -100,7 +100,7 @@ def test_rebinding_pins_approved_ip() -> None:
     assert str(verdict.ips[0]) == "93.184.216.34"
 
     backend = PinnedNetworkBackend({"rebind.example.com": "93.184.216.34"})
-    assert backend._pins["rebind.example.com"] == "93.184.216.34"  # noqa: SLF001
+    assert backend._pins["rebind.example.com"] == "93.184.216.34"
     # 连接层用 pin 表替换 host（不重新解析）
     import asyncio
 

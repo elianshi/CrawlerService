@@ -5,7 +5,6 @@ from __future__ import annotations
 from ipaddress import IPv4Address, IPv6Address
 
 import pytest
-
 from crawl_runtime.guard.iprules import is_forbidden, is_local_name
 
 

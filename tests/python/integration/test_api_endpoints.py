@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
-
 from crawl_runtime.api.app import create_app
 from crawl_runtime.api.deps import Services
 from crawl_runtime.fetch.orchestrator import FetchOrchestrator
 from crawl_runtime.fetch.registry import ProviderRegistry
 from crawl_runtime.guard.guard import UrlGuard
 from crawl_runtime.robots.policy import RobotsPolicy
+from fastapi.testclient import TestClient
+
 from tests.python.conftest import make_settings
 from tests.python.helpers import MirrorSite
 

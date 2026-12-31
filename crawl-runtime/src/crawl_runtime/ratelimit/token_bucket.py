@@ -111,7 +111,11 @@ class RateLimiter:
         return RateLimitPolicy(delay_ms=delay, concurrency=conc, max_rps=rps)
 
     async def acquire(self, host: str, policy: RateLimitPolicy) -> AcquireResult:
-        """取令牌 + 并发槽 + 退避检查；返回等待信息。Redis 故障抛 ``RateLimitUnavailable``。"""
+        """取令牌 + 并发槽 + 退避检查；返回等待信息。Redis 故障抛 ``RateLimitUnavailable``。
+
+        等待预算 ``wait_timeout_ms``：桶补令牌等待 + 槽满重试共用，超时抛
+        ``RateLimitWaitTimeout``（调用方暂停/退避，而非降级继续）。
+        """
         pol = self._clamp(policy)
         backoff_ms = await self._get_backoff(host)
         if backoff_ms is not None:
@@ -148,11 +152,16 @@ class RateLimiter:
                     raise RateLimitUnavailable(str(exc)) from exc
                 if got:
                     return AcquireResult(waited_ms=waited)
+                if time.monotonic() > deadline:
+                    raise RateLimitWaitTimeout(f"host {host} concurrency slots exhausted")
                 # 槽满：等一小会儿再试（租约 TTL 内自动释放）
                 await _sleep(0.05)
             else:
                 wait_ms_i = int(str(wait_ms))
-                if waited + wait_ms_i > self._wait_timeout_ms and time.monotonic() > deadline:
+                # 预算判定：累计等待（含本次建议等待）超出 wait_timeout_ms 即超时，
+                # 与槽循环的 deadline 判定一致；不再要求实际时间已越过 deadline，
+                # 否则小预算（如 10ms）下大等待（如 10s）会先睡满再成功返回。
+                if waited + wait_ms_i > self._wait_timeout_ms:
                     raise RateLimitWaitTimeout(f"host {host} bucket exhausted")
                 await _sleep(wait_ms_i / 1000)
                 waited += wait_ms_i

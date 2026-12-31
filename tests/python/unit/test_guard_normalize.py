@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import pytest
-
 from crawl_runtime.guard.errors import GuardError, GuardReason
-from crawl_runtime.guard.normalize import NormalizedUrl, classify_host_syntax, normalize_url
+from crawl_runtime.guard.normalize import (
+    NormalizedUrl,
+    classify_host_syntax,
+    normalize_url,
+)
 
 
 def test_normalize_basic() -> None:

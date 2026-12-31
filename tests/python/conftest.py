@@ -5,7 +5,6 @@ from __future__ import annotations
 import pathlib
 
 import pytest
-
 from crawl_runtime.config import Settings
 from crawl_runtime.fetch.orchestrator import FetchOrchestrator
 from crawl_runtime.fetch.registry import ProviderRegistry

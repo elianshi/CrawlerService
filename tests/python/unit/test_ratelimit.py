@@ -8,13 +8,13 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-
 from crawl_runtime.ratelimit.token_bucket import (
     AcquireResult,
     RateLimiter,
     RateLimitPolicy,
     RateLimitUnavailable,
 )
+
 from tests.python.helpers import FakeRedis
 
 
@@ -65,7 +65,7 @@ def test_policy_clamped_to_system_limits() -> None:
     redis = FakeRedis()
     lim = RateLimiter(redis, system_max_rps=1.0, system_max_concurrency=1)
     pol = RateLimitPolicy(delay_ms=100, concurrency=8, max_rps=10.0)
-    clamped = lim._clamp(pol)  # noqa: SLF001
+    clamped = lim._clamp(pol)
     assert clamped.max_rps == 1.0
     assert clamped.concurrency == 1
     assert clamped.delay_ms >= 1000

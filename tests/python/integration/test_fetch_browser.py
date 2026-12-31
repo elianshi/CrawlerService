@@ -6,17 +6,17 @@ playwright 缺失或 headless 未启用时整体 skip（CI 无浏览器亦可跑
 from __future__ import annotations
 
 import pytest
-
 from crawl_runtime.fetch.base import FetchMode
 from crawl_runtime.fetch.headless_browser import HeadlessBrowserProvider
 from crawl_runtime.guard.guard import UrlGuard
+
 from tests.python.conftest import make_settings
 
 
 def _playwright_available() -> bool:
     try:
         import playwright.sync_api  # noqa: F401
-    except Exception:
+    except ImportError:
         return False
     return True
 

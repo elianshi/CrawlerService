@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import pytest
-
 from crawl_runtime.config import Settings
 from crawl_runtime.guard.dialer import PinnedNetworkBackend, build_pinned_pool
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.guard import UrlGuard
 from crawl_runtime.guard.resolver import GuardResolver, Resolution
+
 from tests.python.conftest import make_settings
 from tests.python.helpers import MockResolverBuilder
 
@@ -94,7 +94,7 @@ def test_pinned_backend_records_pin_replacement() -> None:
     """
     backend = PinnedNetworkBackend(pins={"example.com": "93.184.216.34"})
     # connect 前验证 pin 表替换：host → 批准 IP
-    pins = backend._pins  # noqa: SLF001 — 测试断言
+    pins = backend._pins
     assert pins == {"example.com": "93.184.216.34"}
     assert backend.connect_calls == []
 

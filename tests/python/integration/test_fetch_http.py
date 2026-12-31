@@ -13,6 +13,7 @@ from crawl_runtime.fetch.base import (
 )
 from crawl_runtime.fetch.http import HttpFetchProvider
 from crawl_runtime.guard.guard import UrlGuard
+
 from tests.python.conftest import make_settings
 from tests.python.helpers import MirrorSite
 

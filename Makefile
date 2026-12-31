@@ -20,6 +20,9 @@ logs: ## 跟踪日志（可加 service 参数：make logs service=control-api）
 ps: ## 服务状态
 	$(COMPOSE) ps
 
+validate: ## 校验 compose 与 .env（不启动）
+	$(COMPOSE) config --quiet
+
 health: ## 健康检查（healthz/readyz）
 	curl -fsS http://127.0.0.1:8080/healthz && echo
 	curl -fsS http://127.0.0.1:8080/readyz && echo
@@ -34,6 +37,9 @@ migrate-down: ## 回退 1 步（仅本地）
 
 migrate-version: ## 查看当前迁移版本
 	$(COMPOSE) run --rm migrate version
+
+llm-check: ## 容器内探测 LLM 端点可达性（LLM_BASE_URL）
+	$(COMPOSE) run --rm control-api sh -c 'wget -q -O- --timeout=5 $(LLM_BASE_URL)/models 2>/dev/null | head -c 200; echo'
 
 backup-db: ## pg_dump 到 deploy/compose/backups/
 	@mkdir -p deploy/compose/backups
@@ -83,4 +89,4 @@ build: ## 各服务构建
 gen-env: ## 从 .env.example 生成 deploy/compose/.env（随机密码占位，LLM_API_KEY 由主人手填）
 	@[ -f $(ENV_FILE) ] || (cp deploy/compose/.env.example $(ENV_FILE) && echo "created $(ENV_FILE) — fill LLM_API_KEY & models manually")
 
-.PHONY: up down down-v logs ps health migrate migrate-down migrate-version backup-db ci ai-surface lint test build gen-env
+.PHONY: up down down-v logs ps health validate migrate migrate-down migrate-version backup-db ci ai-surface lint test build gen-env llm-check

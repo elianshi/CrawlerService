@@ -15,7 +15,7 @@ let runtimeToken: string | null = null
 
 export function configureApi(config: { baseUrl?: string; token?: string | null }): void {
   if (config.baseUrl !== undefined) runtimeBase = config.baseUrl
-  if ('token' in config) runtimeToken = config.token
+  if ('token' in config) runtimeToken = config.token ?? null
 }
 
 export function apiUrl(path: string): string {
@@ -97,7 +97,19 @@ export async function apiFetch<T>(
 
   if (!response.ok) {
     const error = await parseError(response)
-    error.replayed = replayed
+    // parseError 已按响应头置 replayed；此处仅兜底（ApiError.replayed 为 readonly）
+    if (!error.replayed && replayed) {
+      throw Object.assign(new ApiError({
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        requestId: error.requestId,
+        status: error.status,
+        allowedFields: error.allowedFields,
+        replayed: true,
+        cause: error,
+      }), { name: 'ApiError' })
+    }
     throw error
   }
 

@@ -6,9 +6,18 @@
  * 权威：contracts/openapi/control-api.yaml、crawl-plan.schema.json、site-profile.schema.json、events/analysis.schema.json。
  */
 import type { CrawlPlan, SiteProfile } from './generated'
-import type { paths } from './generated/openapi'
+import type { components, paths } from './generated/openapi'
 
 export type { CrawlPlan, SiteProfile }
+
+/** 契约 schema 别名：权威在 contracts/，此处只重导出，业务模块不重复写 $ref 路径。 */
+export type CreateAnalysisRequest = components['schemas']['CreateAnalysisRequest']
+export type AnalysisCreatedResponse = components['schemas']['AnalysisCreatedResponse']
+export type AnalysisDetailResponse = components['schemas']['AnalysisDetailResponse']
+export type PlanDetailResponse = components['schemas']['PlanDetailResponse']
+export type EditPlanRequest = components['schemas']['EditPlanRequest']
+export type EditPlanResponse = components['schemas']['EditPlanResponse']
+export type RevisionItem = components['schemas']['RevisionItem']
 
 /** GET /v1/analyses/{analysis_id} 响应（docs/05 §2.2）。 */
 export type AnalysisDetail = {

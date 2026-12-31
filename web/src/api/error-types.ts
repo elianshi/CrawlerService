@@ -6,7 +6,7 @@ export class ApiError extends Error {
   readonly status: number
   readonly allowedFields: string[] | undefined
   readonly replayed: boolean
-  readonly cause?: unknown
+  override readonly cause?: unknown
 
   constructor(init: {
     code: string

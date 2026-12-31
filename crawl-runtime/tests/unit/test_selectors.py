@@ -46,24 +46,41 @@ def test_apply_remove_selectors() -> None:
     assert "正文内容" in out
 
 
-def test_classify_matches_nav_footer() -> None:
-    results = classify_matches(NAV_HTML, {"nav": "nav", "main": "main", "footer": "footer"})
-    assert results
-    by_sel = {r["selector"]: r for r in results}
-    assert by_sel["nav"]["matched"] == 3
-    assert by_sel["nav"]["is_nav_footer"] is True
-    assert by_sel["main"]["matched"] == 1
-    assert by_sel["main"]["is_content"] is True
+def test_classify_matches_nav() -> None:
+    m = classify_matches(NAV_HTML, "nav")
+    assert m.matched == 1
+    assert m.is_nav_footer is True
+    assert m.is_content is False
+    assert m.sample_texts
+
+
+def test_classify_matches_footer() -> None:
+    m = classify_matches(NAV_HTML, "footer")
+    assert m.matched == 1
+    assert m.is_nav_footer is True
+
+
+def test_classify_matches_content() -> None:
+    m = classify_matches(NAV_HTML, "main")
+    assert m.matched == 1
+    assert m.is_content is True
 
 
 def test_classify_matches_missing_selector() -> None:
-    results = classify_matches(NAV_HTML, {"#nope": "main"})
-    assert results
-    assert results[0]["matched"] == 0
+    m = classify_matches(NAV_HTML, "#nope")
+    assert m.matched == 0
+    assert m.is_content is False
+    assert m.is_nav_footer is False
 
 
 def test_classify_matches_content_heuristic() -> None:
     html = """<html><body><div class="header">站点头部</div>
     <div class="content"><p>""" + "正文。" * 30 + """</p></div></body></html>"""
-    results = classify_matches(html, {".content": "content"})
-    assert results[0]["is_content"] is True
+    m = classify_matches(html, ".content")
+    assert m.matched == 1
+    assert m.is_content is True
+
+
+def test_classify_matches_empty_html() -> None:
+    m = classify_matches("", "main")
+    assert m.matched == 0

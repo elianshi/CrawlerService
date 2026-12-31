@@ -7,12 +7,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import pathlib
 
 import pytest
 
 from crawl_runtime.config import Settings
+from crawl_runtime.guard.dialer import PinnedNetworkBackend
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.guard import UrlGuard
 from tests.conftest import load_guard_cases, make_settings
@@ -110,10 +112,8 @@ def test_rebinding_pins_approved_ip() -> None:
 
 
 async def _capture_connect(backend: PinnedNetworkBackend, host: str, port: int) -> None:
-    try:
+    with contextlib.suppress(Exception):  # 连接目标断言不依赖真实连通
         await backend.connect_tcp(host, port, timeout=0.05)
-    except Exception:
-        pass  # 连接目标断言不依赖真实连通
 
 
 def test_idn_punycode(guard: UrlGuard) -> None:

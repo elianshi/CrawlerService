@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import time
 from dataclasses import dataclass
 
@@ -165,10 +166,9 @@ class RateLimiter:
         return [result]
 
     async def release(self, host: str, member: str) -> None:
-        try:
+        # fail-closed 语义下 release 失败可容忍（租约 TTL 兜底）
+        with contextlib.suppress(aioredis.RedisError):
             await self._eval(_RELEASE_LUA, 1, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member)
-        except aioredis.RedisError:
-            pass  # fail-closed 语义下 release 失败可容忍（租约 TTL 兜底）
 
     async def note_retry_after(self, host: str, seconds: float) -> None:
         """429/503 + Retry-After：写退避（上限 backoff_max_s）。"""

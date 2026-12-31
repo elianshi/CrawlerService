@@ -64,7 +64,11 @@ class UrlGuard:
             # 端口拒绝但白名单 host:port 命中 → 以放宽端口重试（测试态语义）
             if self._test_allowlist and _may_match_allowlist(raw_url, self._test_allowlist):
                 effective_ports = sorted({*ports, *_allowlist_ports(self._test_allowlist)})
-                nu = normalize_url(raw_url, max_length=self.settings.guard_max_url_length, allow_ports=effective_ports)
+                nu = normalize_url(
+                    raw_url,
+                    max_length=self.settings.guard_max_url_length,
+                    allow_ports=effective_ports,
+                )
             else:
                 self._reject(nu_host=raw_url, reason=exc.reason, message=exc.message)
                 raise
@@ -117,7 +121,7 @@ class UrlGuard:
         pins = {verdict.url.host: pinned_ip}
         pool = build_pinned_pool(pins, ssl_context=make_ssl_context(), http2=True)
         transport = httpx.AsyncHTTPTransport()
-        transport._pool = pool  # type: ignore[attr-defined]  # 固定 IP 连接池（httpx 0.28 无 pool 参数）
+        transport._pool = pool  # 固定 IP 连接池（httpx 0.28 无 pool 参数）
         kwargs: dict[str, object] = {"transport": transport}
         kwargs.update(client_kwargs)
         return httpx.AsyncClient(**kwargs)  # type: ignore[arg-type]
@@ -146,9 +150,7 @@ def _may_match_allowlist(raw_url: str, allowlist: frozenset[str]) -> bool:
     if host in allowlist:
         return True
     port = split.port
-    if port is not None and f"{host}:{port}" in allowlist:
-        return True
-    return False
+    return port is not None and f"{host}:{port}" in allowlist
 
 
 def guard_reject_response(exc: GuardError) -> dict[str, object]:

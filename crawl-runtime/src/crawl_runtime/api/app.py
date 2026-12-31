@@ -185,7 +185,10 @@ def create_app(settings: Settings | None = None, *, services: Services | None = 
                 detail={
                     "error": {
                         "code": "provider_unavailable",
-                        "message": "headless_browser not available (CS_HEADLESS_ENABLED=false or playwright missing)",
+                        "message": (
+                            "headless_browser not available "
+                            "(CS_HEADLESS_ENABLED=false or playwright missing)"
+                        ),
                     }
                 },
             )

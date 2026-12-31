@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 from dataclasses import dataclass, field
 
@@ -131,10 +132,8 @@ def parse_robots(text: str, *, max_bytes: int = 512 * 1024) -> RobotsFile:
             rf.sitemaps.append(value)
             continue
         if field_name == "crawl-delay":
-            try:
+            with contextlib.suppress(ValueError):
                 rf.crawl_delay = float(value)
-            except ValueError:
-                pass
             continue
     return rf
 

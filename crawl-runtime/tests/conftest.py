@@ -7,8 +7,8 @@ import pathlib
 import pytest
 
 from crawl_runtime.config import Settings
-from crawl_runtime.fetch.registry import ProviderRegistry
 from crawl_runtime.fetch.orchestrator import FetchOrchestrator
+from crawl_runtime.fetch.registry import ProviderRegistry
 from crawl_runtime.guard.guard import UrlGuard
 from crawl_runtime.guard.resolver import GuardResolver
 from crawl_runtime.robots.policy import RobotsPolicy

@@ -11,8 +11,8 @@ import pytest
 
 from crawl_runtime.ratelimit.token_bucket import (
     AcquireResult,
-    RateLimitPolicy,
     RateLimiter,
+    RateLimitPolicy,
     RateLimitUnavailable,
 )
 from tests.helpers import FakeRedis
@@ -25,7 +25,9 @@ def limiter() -> RateLimiter:
 
 def test_acquire_returns_result(limiter: RateLimiter) -> None:
     async def _run() -> AcquireResult:
-        return await limiter.acquire("example.com", RateLimitPolicy(delay_ms=1000, concurrency=1, max_rps=1.0))
+        return await limiter.acquire(
+            "example.com", RateLimitPolicy(delay_ms=1000, concurrency=1, max_rps=1.0)
+        )
 
     result = asyncio.get_event_loop().run_until_complete(_run())
     assert isinstance(result, AcquireResult)

@@ -101,6 +101,22 @@ def _parse_ip(text: str) -> IPv4Address | IPv6Address:
         return IPv6Address(text)
 
 
+def _literal_ip(host: str) -> IPv4Address | IPv6Address | None:
+    """IP 字面量（规范或短格式）→ 地址；否则 None。"""
+    try:
+        return IPv4Address(host)
+    except ValueError:
+        pass
+    try:
+        return IPv6Address(host)
+    except ValueError:
+        pass
+    # 短格式（2130706433 / 0177.0.0.1 / 0x7f.1 / 127.1）
+    from crawl_runtime.guard.normalize import _short_form_ip
+
+    return _short_form_ip(host)
+
+
 class GuardResolver:
     """Guard 的 DNS 层：全记录解析 + 禁止网段分类 + TTL 缓存。"""
 
@@ -141,8 +157,8 @@ class GuardResolver:
         """
         if is_local_name(host):
             raise GuardError(GuardReason.BLOCKED_PRIVATE, f"local name: {host}")
-        try:
-            literal: IPv4Address | IPv6Address = IPv4Address(host)
+        literal = _literal_ip(host)
+        if literal is not None:
             if is_forbidden(literal):
                 raise GuardError(
                     GuardReason.BLOCKED_PRIVATE,
@@ -150,19 +166,6 @@ class GuardResolver:
                     details=[{"host": host, "ip": str(literal)}],
                 )
             return Resolution(host, (literal,))
-        except ValueError:
-            pass
-        try:
-            literal6: IPv4Address | IPv6Address = IPv6Address(host)
-            if is_forbidden(literal6):
-                raise GuardError(
-                    GuardReason.BLOCKED_PRIVATE,
-                    f"host {host} is forbidden ip {literal6}",
-                    details=[{"host": host, "ip": str(literal6)}],
-                )
-            return Resolution(host, (literal6,))
-        except ValueError:
-            pass
         res = self.resolve(host)
         if not res.ips:
             raise GuardError(GuardReason.CONNECTION_ERROR, f"dns no records: {host}")

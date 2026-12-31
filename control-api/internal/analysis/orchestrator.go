@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -160,7 +161,7 @@ func (o *Orchestrator) ClaimOne(ctx context.Context) (string, error) {
 		FROM claimed
 		WHERE a.id = claimed.id
 		RETURNING a.id`,
-		o.runnerID, o.cfg.LeaseSec).Scan(&id)
+		o.runnerID, strconv.Itoa(o.cfg.LeaseSec)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
@@ -286,7 +287,7 @@ func (o *Orchestrator) persistUsage(ctx context.Context, row *analysisRow, usage
 	if _, err := o.pool.Exec(ctx,
 		`UPDATE control.analyses SET usage = $2, lease_expires_at = now() + ($3 || ' seconds')::interval
 		 WHERE id = $1`,
-		row.id, MarshalUsage(usage), o.cfg.LeaseSec); err != nil {
+		row.id, MarshalUsage(usage), strconv.Itoa(o.cfg.LeaseSec)); err != nil {
 		o.logger.Warn("usage.persist", "analysis_id", row.id, "error", err)
 	}
 }

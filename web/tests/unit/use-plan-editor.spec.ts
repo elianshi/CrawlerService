@@ -50,7 +50,13 @@ describe('usePlanEditor', () => {
   it('pattern 增删操作输出 {pattern, reason} 且 add 用 newValue、remove 用 oldValue', () => {
     const { editor } = makeEditor()
     // 两个不同字段各自成草稿（同字段同 index 会互相覆盖）
-    editor.setDraft('scope.include_patterns', null, 'add_include_pattern', { pattern: '^/faq/' }, 'FAQ 不需要')
+    editor.setDraft(
+      'scope.include_patterns',
+      null,
+      'add_include_pattern',
+      { pattern: '^/faq/' },
+      'FAQ 不需要',
+    )
     editor.setDraft('scope.exclude_patterns', null, 'remove_exclude_pattern', undefined)
 
     const edits = editor.toEdits()

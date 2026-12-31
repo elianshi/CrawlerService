@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import { useEventStream } from '@/composables/useEventStream'
 
 /**
@@ -21,6 +21,19 @@ function sseResponse(frames: Frame[], init?: { status?: number }): Response {
   return new Response(body, { status, headers: { 'Content-Type': 'text/event-stream' } })
 }
 
+/**
+ * 永不结束（pending）的 SSE 响应：用于「流结束后进入重连」的用例，
+ * 避免 ReadableStream close 后 connect() 立即重连造成忙循环。
+ */
+function pendingSseResponse(): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start() {
+      /* 不 enqueue、不 close */
+    },
+  })
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+}
+
 function eventFrame(event: Record<string, unknown>, id?: number): string {
   const lines: string[] = []
   if (id !== undefined) lines.push(`id: ${id}`)
@@ -31,10 +44,15 @@ function eventFrame(event: Record<string, unknown>, id?: number): string {
 
 const instantSleep = () => Promise.resolve()
 
-function makeStream(fetchImpl: typeof fetch, extra: Partial<Parameters<typeof useEventStream>[0]> = {}) {
+type MockFetch = Mock<typeof fetch>
+
+function makeStream(
+  fetchImpl: MockFetch,
+  extra: Partial<Parameters<typeof useEventStream>[0]> = {},
+) {
   return useEventStream<{ type?: string; seq?: number; event_id?: string }>({
     url: '/v1/analyses/an_1/events',
-    fetchImpl,
+    fetchImpl: fetchImpl as unknown as typeof fetch,
     sleepImpl: instantSleep,
     initialBackoffMs: 1,
     maxBackoffMs: 2,
@@ -50,19 +68,19 @@ async function settle() {
 describe('useEventStream', () => {
   it('解析帧：event_id 去重、seq 游标、事件入列', async () => {
     const onEvent = vi.fn()
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl: MockFetch = vi.fn(async () =>
       sseResponse([
         eventFrame({ event_id: 'e1', seq: 1, type: 'analysis.started' }),
         eventFrame({ event_id: 'e2', seq: 2, type: 'analysis.recon_completed' }),
         // 重复投递：同 event_id 应被丢弃
         eventFrame({ event_id: 'e2', seq: 2, type: 'analysis.recon_completed' }),
       ]),
-    ) as unknown as typeof fetch
+    )
 
-    const stream = makeStream(fetchImpl, { onEvent })
+    const stream = makeStream(fetchImpl, { onEvent, maxRetries: 0 })
     await settle()
 
-    expect(stream.status.value).toBe('reconnecting') // 流结束后进入重连（未达终态）
+    expect(stream.status.value).toBe('expired') // maxRetries=0：流结束后首次重连即过期
     expect(stream.events.value).toHaveLength(2)
     expect(stream.lastSeq.value).toBe(2)
     expect(stream.lastEventId.value).toBe('2')
@@ -72,11 +90,14 @@ describe('useEventStream', () => {
 
   it('心跳注释行不产生事件，只触发 onHeartbeat', async () => {
     const onHeartbeat = vi.fn()
-    const fetchImpl = vi.fn(async () =>
-      sseResponse([': heartbeat\n\n', eventFrame({ event_id: 'e1', seq: 1, type: 'analysis.started' })]),
-    ) as unknown as typeof fetch
+    const fetchImpl: MockFetch = vi.fn(async () =>
+      sseResponse([
+        ': heartbeat\n\n',
+        eventFrame({ event_id: 'e1', seq: 1, type: 'analysis.started' }),
+      ]),
+    )
 
-    const stream = makeStream(fetchImpl, { onHeartbeat })
+    const stream = makeStream(fetchImpl, { onHeartbeat, maxRetries: 0 })
     await settle()
 
     expect(onHeartbeat).toHaveBeenCalledTimes(1)
@@ -85,14 +106,12 @@ describe('useEventStream', () => {
   })
 
   it('重连携带 Last-Event-ID（游标续传）', async () => {
-    const fetchImpl = vi
+    const fetchImpl: MockFetch = vi
       .fn()
       .mockResolvedValueOnce(
         sseResponse([eventFrame({ event_id: 'e1', seq: 7, type: 'analysis.started' })]),
       )
-      .mockResolvedValue(
-        sseResponse([eventFrame({ event_id: 'e2', seq: 8, type: 'analysis.plan_drafted' })]),
-      ) as unknown as typeof fetch
+      .mockResolvedValue(pendingSseResponse())
 
     const stream = makeStream(fetchImpl)
     await settle()
@@ -100,18 +119,18 @@ describe('useEventStream', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2)
     const secondCallInit = (fetchImpl.mock.calls[1] as unknown as [string, RequestInit])[1]
     expect(secondCallInit.headers).toMatchObject({ 'Last-Event-ID': '7' })
-    expect(stream.lastSeq.value).toBe(8)
+    expect(stream.lastSeq.value).toBe(7)
     stream.close()
   })
 
   it('终态事件停连并触发 onSettled(reason=terminal)', async () => {
     const onSettled = vi.fn()
-    const fetchImpl = vi.fn(async () =>
+    const fetchImpl: MockFetch = vi.fn(async () =>
       sseResponse([
         eventFrame({ event_id: 'e1', seq: 1, type: 'analysis.started' }),
         eventFrame({ event_id: 'e2', seq: 2, type: 'analysis.ready' }),
       ]),
-    ) as unknown as typeof fetch
+    )
 
     const stream = makeStream(fetchImpl, {
       terminalTypes: ['analysis.ready', 'analysis.failed'],
@@ -127,7 +146,7 @@ describe('useEventStream', () => {
 
   it('404/410 → expired，由调用方改拉快照', async () => {
     const onSettled = vi.fn()
-    const fetchImpl = vi.fn(async () => sseResponse([], { status: 410 })) as unknown as typeof fetch
+    const fetchImpl: MockFetch = vi.fn(async () => sseResponse([], { status: 410 }))
 
     const stream = makeStream(fetchImpl, { onSettled })
     await settle()
@@ -138,9 +157,9 @@ describe('useEventStream', () => {
   })
 
   it('超过 maxRetries → expired', async () => {
-    const fetchImpl = vi.fn(async () => {
+    const fetchImpl: MockFetch = vi.fn(async () => {
       throw new Error('network down')
-    }) as unknown as typeof fetch
+    })
 
     const stream = makeStream(fetchImpl, { maxRetries: 2 })
     await settle()
@@ -151,7 +170,7 @@ describe('useEventStream', () => {
   })
 
   it('Bearer token 与 Accept 头', async () => {
-    const fetchImpl = vi.fn(async () => sseResponse([])) as unknown as typeof fetch
+    const fetchImpl: MockFetch = vi.fn(async () => pendingSseResponse())
 
     const stream = makeStream(fetchImpl, { getToken: () => 'tok_123' })
     await settle()
@@ -165,7 +184,7 @@ describe('useEventStream', () => {
   })
 
   it('close() 后不再重连', async () => {
-    const fetchImpl = vi.fn(async () => sseResponse([])) as unknown as typeof fetch
+    const fetchImpl: MockFetch = vi.fn(async () => pendingSseResponse())
 
     const stream = makeStream(fetchImpl)
     await settle()

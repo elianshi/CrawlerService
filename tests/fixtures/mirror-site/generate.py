@@ -86,20 +86,26 @@ def generate_site(site: dict) -> None:
         (root / "llms.txt").write_text(llms_txt(site), encoding="utf-8")
     # 核心与越界页面骨架
     for u in site["urls"]["core"]:
-        path = root / u.lstrip("/")
+        rel = u.lstrip("/").split("?")[0]
+        if not rel:
+            continue
+        path = root / (rel + ".html") if "." not in rel.rsplit("/", 1)[-1] else root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        title = u.rsplit("/", 1)[-1].replace("-", " ").title()
-        path.with_suffix(".html" if "." not in u.rsplit("/", 1)[-1] else "").write_text(
+        title = rel.rsplit("/", 1)[-1].replace("-", " ").title()
+        path.write_text(
             page(title, f"<p>示例正文：{title}。</p>", nav=f'<a href="/">Home</a> / <a href="{u}">{title}</a>'),
             encoding="utf-8",
         )
     for u in site["urls"]["out_of_scope"]:
-        if u.startswith("/"):
-            path = root / u.lstrip("/").split("?")[0]
-            if path.suffix in (".html", "") and path.suffix != ".html":
-                path.parent.mkdir(parents=True, exist_ok=True)
-                title = u.rsplit("/", 1)[-1].replace("-", " ").title() or "Page"
-                path.write_text(page(title, "<p>越界示例页。</p>"), encoding="utf-8")
+        if not u.startswith("/"):
+            continue
+        rel = u.lstrip("/").split("?")[0]
+        if not rel:
+            continue
+        path = root / (rel + ".html") if "." not in rel.rsplit("/", 1)[-1] else root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        title = rel.rsplit("/", 1)[-1].replace("-", " ").title() or "Page"
+        path.write_text(page(title, "<p>越界示例页。</p>"), encoding="utf-8")
 
 
 def validate(manifest: dict) -> list[str]:

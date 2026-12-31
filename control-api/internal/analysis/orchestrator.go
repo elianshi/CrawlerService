@@ -465,7 +465,7 @@ func (o *Orchestrator) collectSitemapURLs(ctx context.Context, row *analysisRow,
 	origin := entry.Scheme + "://" + entry.Host
 	var urls []string
 	for _, c := range candidates {
-		if row.usage.Requests >= budget.MaxRequests {
+		if row.usage.RequestCount() >= budget.MaxRequests {
 			break
 		}
 		sitemapURL := c
@@ -489,7 +489,7 @@ func (o *Orchestrator) collectSitemapURLs(ctx context.Context, row *analysisRow,
 		if parsed.IsIndex {
 			followed := 0
 			for _, e := range parsed.URLs {
-				if followed >= maxSitemapFollow || row.usage.Requests >= budget.MaxRequests {
+				if followed >= maxSitemapFollow || row.usage.RequestCount() >= budget.MaxRequests {
 					break
 				}
 				sub, _, err := o.rt.Fetch(ctx, FetchRequest{URL: e.Loc, Mode: "http", RespectRobots: true})

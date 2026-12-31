@@ -7,9 +7,14 @@ package analysis
 
 import (
 	"encoding/json"
+	"sync"
 	"time"
 )
 
+// Usage 的并发规则：阶段 1 样本抓取以并发 2 跑，goroutine 内直接
+// AddUsage/CanReserve 读写字段，因此所有对 Usage 的读写一律走 mu；
+// Usage 自身不持锁，锁归持有者（analysisRow / Orchestrator）。
+//
 // Budget 是分析预算（限额侧）。
 type Budget struct {
 	MaxRequests     int   `json:"max_requests"`
@@ -26,11 +31,28 @@ type Usage struct {
 	DurationSec   int64 `json:"duration_sec"`
 	LLMCostMicros int64 `json:"llm_cost_micros"`
 	LLMCalls      int   `json:"llm_calls"`
+
+	// mu 保护上面五个字段的并发读写（阶段 1 样本抓取并发 2）。
+	// 复制 Usage 须先经 snapshot()（值复制会把 mu 一起拷走）。
+	mu sync.Mutex
+}
+
+// snapshot 返回用量快照（复制时不含 mu）。
+func (u *Usage) snapshot() Usage {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return Usage{
+		Requests:      u.Requests,
+		Bytes:         u.Bytes,
+		DurationSec:   u.DurationSec,
+		LLMCostMicros: u.LLMCostMicros,
+		LLMCalls:      u.LLMCalls,
+	}
 }
 
 // BudgetExhausted 报告哪一维超限（空 = 未超限）。
 // 返回值与 docs/02 stop_reason 同词表（budget_* 前缀）。
-func (u Usage) BudgetExhausted(b Budget) string {
+func (u *Usage) BudgetExhausted(b Budget) string {
 	switch {
 	case b.MaxRequests > 0 && u.Requests >= b.MaxRequests:
 		return "budget_requests"
@@ -47,7 +69,9 @@ func (u Usage) BudgetExhausted(b Budget) string {
 }
 
 // CanReserve 报告预留后是否仍在预算内（requests/bytes 预检用）。
-func (u Usage) CanReserve(b Budget, nReq int, nBytes int64) bool {
+func (u *Usage) CanReserve(b Budget, nReq int, nBytes int64) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
 	if b.MaxRequests > 0 && u.Requests+nReq > b.MaxRequests {
 		return false
 	}
@@ -59,8 +83,17 @@ func (u Usage) CanReserve(b Budget, nReq int, nBytes int64) bool {
 
 // AddUsage 累加一次消耗（请求数 + 字节；duration 由 elapsed 单独计）。
 func (u *Usage) AddUsage(reqs int, bytes int64) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
 	u.Requests += reqs
 	u.Bytes += bytes
+}
+
+// RequestCount 返回当前请求数（并发安全读）。
+func (u *Usage) RequestCount() int {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.Requests
 }
 
 // ElapsedSeconds 从 startedAt 计算已消耗秒数。
@@ -87,12 +120,12 @@ func MarshalBudget(b *Budget) json.RawMessage {
 	return out
 }
 
-// MarshalUsage 序列化用量。
+// MarshalUsage 序列化用量（取快照后序列化，避免与并发累加竞态）。
 func MarshalUsage(u *Usage) json.RawMessage {
 	if u == nil {
 		return nil
 	}
-	out, err := json.Marshal(u)
+	out, err := json.Marshal(u.snapshot())
 	if err != nil {
 		return nil
 	}

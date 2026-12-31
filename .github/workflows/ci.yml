@@ -79,10 +79,10 @@ jobs:
           go test -race -covermode=atomic -coverprofile=coverage.out ./...
           go build ./...
       - if: steps.guard.outputs.present == 'yes'
-        uses: golangci/golangci-lint-action@v6
+        uses: golangci/golangci-lint-action@v7
         with:
           working-directory: ${{ matrix.service }}
-          version: v2.1  # go.mod target go1.26.0：golangci-lint-action 自动探测会取 v1.64.8（内置 go1.24 < 1.26），钉 v2 线
+          version: v2.1  # go.mod target go1.26.0：v1.64.8 内置 go1.24 不够，钉 v2 线；v2 线需 action v7
 
   python:
     name: python (${{ matrix.service }})

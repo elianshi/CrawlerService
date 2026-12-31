@@ -78,7 +78,7 @@ class RobotsPolicy:
         robots_url = f"{parts.scheme}://{host}{port_part}/robots.txt"
         started = time.monotonic()
         try:
-            verdict_verdict = self._guard.check(robots_url)
+            verdict_verdict = self._guard.check(robots_url); print("DBG guard ok:", robots_url, verdict_verdict.ips)
         except GuardError as exc:
             ROBOTS_RETRIEVAL.add(result="guard_rejected")
             return RobotsVerdict(
@@ -99,7 +99,8 @@ class RobotsPolicy:
             )
             async with client:
                 text, status, final_url = await self._get_with_redirects(client, verdict_verdict.url.url)
-        except (GuardError, httpx.HTTPError, TimeoutError):
+        except (GuardError, httpx.HTTPError, TimeoutError) as exc:
+            print("DBG unreachable:", type(exc).__name__, exc)
             ROBOTS_RETRIEVAL.add(result="unreachable")
             return RobotsVerdict(
                 RobotsDecision.UNAVAILABLE, allowed=False, rule="unreachable", fetched_at=started

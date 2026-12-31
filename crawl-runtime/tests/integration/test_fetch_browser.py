@@ -7,11 +7,10 @@ from __future__ import annotations
 
 import pytest
 
-from crawl_runtime.fetch.base import FetchMode, FetchRequest, Outcome, RenderSpec
+from crawl_runtime.fetch.base import FetchMode
 from crawl_runtime.fetch.headless_browser import HeadlessBrowserProvider
 from crawl_runtime.guard.guard import UrlGuard
 from tests.conftest import make_settings
-from tests.helpers import MirrorSite
 
 pytestmark = pytest.mark.skipif(
     not _playwright_available(), reason="playwright 未安装（browser extra）"

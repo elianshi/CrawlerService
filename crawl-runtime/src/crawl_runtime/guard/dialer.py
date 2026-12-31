@@ -16,18 +16,18 @@ import typing
 from collections.abc import Iterable
 
 import httpcore
-from httpcore._backends.asyncio import AsyncNetworkBackend as AsyncioBackend
+from httpcore._backends.anyio import AnyIOBackend
 
-SOCKET_OPTION = tuple[int, int, int | bytes]
+SOCKET_OPTION = tuple[int, int, int] | tuple[int, int, bytes | bytearray] | tuple[int, int, None, int]
 
 
-class PinnedNetworkBackend(AsyncioBackend):  # type: ignore[misc]
-    """把 origin host 替换为已批准 IP 后连接；其余委托 asyncio backend。"""
+class PinnedNetworkBackend(AnyIOBackend):
+    """把 origin host 替换为已批准 IP 后连接；其余委托 anyio backend。"""
 
-    def __init__(self, pins: dict[str, str], fallback: AsyncioBackend | None = None) -> None:
+    def __init__(self, pins: dict[str, str], fallback: AnyIOBackend | None = None) -> None:
         # pins: 规范化 host（小写）→ 已批准 IP 字面量
         self._pins = {h.lower(): ip for h, ip in pins.items()}
-        self._fallback: AsyncioBackend = fallback or AsyncioBackend()
+        self._fallback: AnyIOBackend = fallback or AnyIOBackend()
         self.connect_calls: list[tuple[str, int]] = []  # 测试断言：实际连接目标
 
     async def connect_tcp(

@@ -5,6 +5,7 @@ description = "CrawlerService crawl-runtime：URL Guard / robots / 限速 / Fetc
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "bs4>=0.0.2",
     "dnspython>=2.7",
     "fastapi>=0.115",
     "httpx[http2]>=0.28",
@@ -15,7 +16,7 @@ dependencies = [
     "pydantic>=2.10",
     "pydantic-settings>=2.7",
     "redis>=5.2",
-    "soupsieve>=2.6",
+    "soupsieve[unicode]>=2.6",
     "structlog>=24.4",
     "trafilatura>=2.0",
     "typer>=0.15",

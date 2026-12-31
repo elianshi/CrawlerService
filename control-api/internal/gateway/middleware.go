@@ -8,17 +8,18 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
 )
@@ -325,7 +326,7 @@ func IdempotencyMiddleware(store IdempotencyStore, scope string) func(http.Handl
 // recordingResponseWriter 捕获状态与 body 供幂等重放。
 type recordingResponseWriter struct {
 	header http.Header
-	body   strings.Builder
+	body   bytes.Buffer
 	status int
 }
 
@@ -364,8 +365,8 @@ func RateLimitMiddleware(ratePerMin int) func(http.Handler) http.Handler {
 // tokenBucketLimiter 固定窗口计数（每窗口重置），进程内。
 type tokenBucketLimiter struct {
 	ratePerMin int
-	mu         map[string]*windowCounter
-	lock       chan struct{}
+	mu         sync.Mutex
+	counters   map[string]*windowCounter
 }
 
 type windowCounter struct {
@@ -376,22 +377,19 @@ type windowCounter struct {
 func newRateLimiter(ratePerMin int) *tokenBucketLimiter {
 	return &tokenBucketLimiter{
 		ratePerMin: ratePerMin,
-		mu:         make(map[string]*windowCounter),
-		lock:       make(chan struct{}, 1),
+		counters:   make(map[string]*windowCounter),
 	}
 }
 
 func (l *tokenBucketLimiter) Allow(key string) bool {
 	now := time.Now()
-	l.lock <- struct{}{}
-	w, ok := l.mu[key]
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w, ok := l.counters[key]
 	if !ok || now.Sub(w.windowStart) >= time.Minute {
-		l.mu[key] = &windowCounter{windowStart: now, count: 1}
-		<-l.lock
+		l.counters[key] = &windowCounter{windowStart: now, count: 1}
 		return true
 	}
 	w.count++
-	allowed := w.count <= l.ratePerMin
-	<-l.lock
-	return allowed
+	return w.count <= l.ratePerMin
 }

@@ -28,7 +28,9 @@ var Version = "0.1.0"
 
 func main() {
 	args := os.Args[1:]
-	if len(args) > 0 && args[0] != "-" && !isFlag(args[0]) {
+	// 子命令显式分发；其余（含空参数）一律 serve。
+	// /app/control-api serve 与 /app/control-api（CMD 默认）都走 serve。
+	if len(args) > 0 && !isFlag(args[0]) {
 		switch args[0] {
 		case "serve":
 			args = args[1:]
@@ -38,6 +40,9 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		default:
+			fmt.Fprintf(os.Stderr, "control-api: 未知子命令 %q（serve|migrate|version|healthcheck）\n", args[0])
+			os.Exit(2)
 		}
 	}
 	if err := serve(args); err != nil {

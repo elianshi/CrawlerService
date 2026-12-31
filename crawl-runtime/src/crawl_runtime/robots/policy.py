@@ -62,6 +62,7 @@ class RobotsPolicy:
             return _with_cached(cached.verdict)
 
         verdict = await self._fetch_and_parse(url)
+        print("DBG verdict:", verdict.decision, verdict.rule, "for", url)
         ttl = (
             self._settings.robots_cache_ttl_s
             if verdict.decision != RobotsDecision.UNAVAILABLE

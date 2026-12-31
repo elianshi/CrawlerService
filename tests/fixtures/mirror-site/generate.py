@@ -89,7 +89,8 @@ def generate_site(site: dict) -> None:
         rel = u.lstrip("/").split("?")[0]
         if not rel:
             continue
-        path = root / (rel + ".html") if "." not in rel.rsplit("/", 1)[-1] else root / rel
+        last = rel.rsplit("/", 1)[-1]
+        path = root / rel if "." in last else root / (rel + ".html")
         path.parent.mkdir(parents=True, exist_ok=True)
         title = rel.rsplit("/", 1)[-1].replace("-", " ").title()
         path.write_text(
@@ -102,7 +103,8 @@ def generate_site(site: dict) -> None:
         rel = u.lstrip("/").split("?")[0]
         if not rel:
             continue
-        path = root / (rel + ".html") if "." not in rel.rsplit("/", 1)[-1] else root / rel
+        last = rel.rsplit("/", 1)[-1]
+        path = root / rel if "." in last else root / (rel + ".html")
         path.parent.mkdir(parents=True, exist_ok=True)
         title = rel.rsplit("/", 1)[-1].replace("-", " ").title() or "Page"
         path.write_text(page(title, "<p>越界示例页。</p>"), encoding="utf-8")

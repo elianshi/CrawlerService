@@ -44,10 +44,11 @@ COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /usr/local/bin/uv
 COPY --from=browsers /ms-playwright /ms-playwright
 WORKDIR /app
 COPY --from=builder /src/.venv /app/.venv
-COPY pyproject.toml uv.lock ./
+# README.md 为 pyproject readme 字段所需（uv build 校验）；.dockerignore 保留 README。
+COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
-# 安装项目本体（--no-deps 复用已解析依赖）
-RUN uv sync --frozen --no-editable
+# 安装项目本体（--extra browser 保留 playwright/greenlet，否则被 uv sync 卸载）
+RUN uv sync --frozen --no-editable --extra browser
 # 非 root：建 appuser 并接管 /app
 RUN useradd --create-home --uid 10001 appuser \
  && chown -R appuser:appuser /app /ms-playwright

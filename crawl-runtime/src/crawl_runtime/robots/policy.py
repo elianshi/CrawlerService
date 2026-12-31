@@ -99,6 +99,7 @@ class RobotsPolicy:
             )
             async with client:
                 text, status, final_url = await self._get_with_redirects(client, verdict_verdict.url.url)
+                print("DBG fetched:", status, repr(text[:40]), final_url)
         except (GuardError, httpx.HTTPError, TimeoutError) as exc:
             print("DBG unreachable:", type(exc).__name__, exc)
             ROBOTS_RETRIEVAL.add(result="unreachable")

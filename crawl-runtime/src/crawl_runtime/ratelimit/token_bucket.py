@@ -135,7 +135,13 @@ class RateLimiter:
                 # 2) 并发槽
                 try:
                     got, slot_member, _ = await self._redis.eval(  # type: ignore[misc]
-                        _CONC_LUA, 4, slot_key, str(now_ms), str(self._wait_timeout_ms), str(pol.concurrency), member
+                        _CONC_LUA,
+                        4,
+                        slot_key,
+                        str(now_ms),
+                        str(self._wait_timeout_ms),
+                        str(pol.concurrency),
+                        member,
                     )
                 except aioredis.RedisError as exc:
                     raise RateLimitUnavailable(str(exc)) from exc
@@ -153,7 +159,9 @@ class RateLimiter:
 
     async def release(self, host: str, member: str) -> None:
         try:
-            await self._redis.eval(_RELEASE_LUA, 2, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member)  # type: ignore[misc]
+            await self._redis.eval(
+                _RELEASE_LUA, 2, f"cs.rl:conc:{host}", str(int(time.time() * 1000)), member
+            )  # type: ignore[misc]
         except aioredis.RedisError:
             pass  # fail-closed 语义下 release 失败可容忍（租约 TTL 兜底）
 

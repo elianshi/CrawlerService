@@ -71,7 +71,9 @@ class HttpFetchProvider(FetchProvider):
             async with client:
                 await self._fetch_with_redirects(req, ctx, client, verdict.url.url, result, started)
         except GuardError as exc:
-            result.outcome = Outcome.PERMANENT_ERROR if exc.reason in _PERMANENT_REASONS else Outcome.RETRYABLE_ERROR
+            result.outcome = (
+                Outcome.PERMANENT_ERROR if exc.reason in _PERMANENT_REASONS else Outcome.RETRYABLE_ERROR
+            )
             result.error_code = str(exc.reason)
         except httpx.TimeoutException:
             result.outcome = Outcome.RETRYABLE_ERROR

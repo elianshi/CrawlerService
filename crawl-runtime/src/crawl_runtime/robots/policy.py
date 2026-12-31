@@ -79,7 +79,9 @@ class RobotsPolicy:
             verdict_verdict = self._guard.check(robots_url)
         except GuardError as exc:
             ROBOTS_RETRIEVAL.add(result="guard_rejected")
-            return RobotsVerdict(RobotsDecision.UNAVAILABLE, allowed=False, rule=str(exc.reason), fetched_at=started)
+            return RobotsVerdict(
+                RobotsDecision.UNAVAILABLE, allowed=False, rule=str(exc.reason), fetched_at=started
+            )
 
         try:
             client = self._guard.client_for(
@@ -96,7 +98,9 @@ class RobotsPolicy:
                 text, status, final_url = await self._get_with_redirects(client, verdict_verdict.url.url)
         except (GuardError, httpx.HTTPError, TimeoutError):
             ROBOTS_RETRIEVAL.add(result="unreachable")
-            return RobotsVerdict(RobotsDecision.UNAVAILABLE, allowed=False, rule="unreachable", fetched_at=started)
+            return RobotsVerdict(
+                RobotsDecision.UNAVAILABLE, allowed=False, rule="unreachable", fetched_at=started
+            )
 
         if status == 200:
             rf = parse_robots(text, max_bytes=self._settings.robots_max_bytes)
@@ -113,10 +117,14 @@ class RobotsPolicy:
         if 400 <= status < 500:
             # 4xx → 允许（全放行；404 常见）
             ROBOTS_RETRIEVAL.add(result=f"status_{status}")
-            return RobotsVerdict(RobotsDecision.ALLOWED, allowed=True, rule=f"http_{status}", fetched_at=started)
+            return RobotsVerdict(
+                RobotsDecision.ALLOWED, allowed=True, rule=f"http_{status}", fetched_at=started
+            )
         # 5xx → 完全禁止
         ROBOTS_RETRIEVAL.add(result=f"status_{status}")
-        return RobotsVerdict(RobotsDecision.UNAVAILABLE, allowed=False, rule=f"http_{status}", fetched_at=started)
+        return RobotsVerdict(
+            RobotsDecision.UNAVAILABLE, allowed=False, rule=f"http_{status}", fetched_at=started
+        )
 
     async def _get_with_redirects(self, client: httpx.AsyncClient, url: str) -> tuple[str, int, str]:
         current = url

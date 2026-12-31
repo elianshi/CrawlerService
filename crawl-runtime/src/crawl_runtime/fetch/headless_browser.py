@@ -159,7 +159,7 @@ class HeadlessBrowserProvider(FetchProvider):
                 await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
 
             result.http_status = response.status if response else None
-            result.content_type = (response.headers.get("content-type") if response else None)
+            result.content_type = response.headers.get("content-type") if response else None
             final_url = page.url
             result.final_url = final_url
             if final_url and final_url != verdict.url.url:
@@ -186,7 +186,7 @@ class HeadlessBrowserProvider(FetchProvider):
             }
             result.network_log_summary = network_log[:200]
             result.outcome = Outcome.SUCCESS
-        except asyncio.TimeoutError:
+        except TimeoutError:
             result.outcome = Outcome.RETRYABLE_ERROR
             result.error_code = "timeout"
         except Exception as exc:

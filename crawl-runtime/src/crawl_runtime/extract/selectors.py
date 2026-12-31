@@ -14,8 +14,12 @@ from dataclasses import dataclass
 import soupsieve
 from lxml import html as lxml_html
 
-NAV_FOOTER_RE = re.compile(r"(^|[-_ ])(nav|navbar|footer|sidebar|menu|breadcrumb|pagination)([-_ ]|$)", re.IGNORECASE)
-CONTENT_HINT_RE = re.compile(r"(^|[-_ ])(content|article|main|post|doc|body|entry|markdown)([-_ ]|$)", re.IGNORECASE)
+NAV_FOOTER_RE = re.compile(
+    r"(^|[-_ ])(nav|navbar|footer|sidebar|menu|breadcrumb|pagination)([-_ ]|$)", re.IGNORECASE
+)
+CONTENT_HINT_RE = re.compile(
+    r"(^|[-_ ])(content|article|main|post|doc|body|entry|markdown)([-_ ]|$)", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)
@@ -91,10 +95,14 @@ def classify_matches(html: str, selector: str) -> SelectorMatch:
     """命中数 + 正文/导航页脚分类（启发式：标签/类名/id + 文本占比）。"""
     tree = _parse_document(html)
     if tree is None:
-        return SelectorMatch(selector=selector, matched=0, is_content=False, is_nav_footer=False, sample_texts=[])
+        return SelectorMatch(
+            selector=selector, matched=0, is_content=False, is_nav_footer=False, sample_texts=[]
+        )
     matches = _select(tree, selector)
     if not matches:
-        return SelectorMatch(selector=selector, matched=0, is_content=False, is_nav_footer=False, sample_texts=[])
+        return SelectorMatch(
+            selector=selector, matched=0, is_content=False, is_nav_footer=False, sample_texts=[]
+        )
 
     is_nav_footer = False
     is_content = False
@@ -102,11 +110,7 @@ def classify_matches(html: str, selector: str) -> SelectorMatch:
     body_text = _text_of(tree) or ""
     for el in matches[:20]:
         tag = (el.tag if isinstance(el.tag, str) else "").lower()
-        attrs = " ".join(
-            str(v)
-            for v in (el.get("class"), el.get("id"), el.get("role"))
-            if v
-        )
+        attrs = " ".join(str(v) for v in (el.get("class"), el.get("id"), el.get("role")) if v)
         haystack = f"{tag} {attrs}"
         if tag in ("nav", "footer", "aside", "header") or NAV_FOOTER_RE.search(haystack):
             is_nav_footer = True

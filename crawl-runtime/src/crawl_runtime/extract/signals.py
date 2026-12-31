@@ -64,10 +64,8 @@ def _text_ratio(html: str) -> float:
 def _detect_framework(html: str, html_lower: str) -> tuple[str, list[str]]:
     notes: list[str] = []
     checks: list[tuple[str, str]] = [
-        ("__NEXT_DATA__", "next"),
-        ('id="__NEXT_DATA__"', "next"),
-        ("__NUXT__", "nuxt"),
-        ("__NUXT_data", "nuxt"),
+        ("__next_data__", "next"),
+        ("__nuxt__", "nuxt"),
         ("data-reactroot", "react"),
         ("ng-version", "angular"),
         ("docusaurus", "docusaurus"),
@@ -76,7 +74,6 @@ def _detect_framework(html: str, html_lower: str) -> tuple[str, list[str]]:
         ("gitbook", "gitbook"),
         ("wp-content", "wordpress"),
         ("wp-json", "wordpress"),
-        ("generator" , "generator"),
         ("astro", "astro"),
         ("gatsby", "gatsby"),
         ("mkdocs", "mkdocs"),
@@ -137,10 +134,7 @@ def extract_signals(html: str, *, rendered_text: str | None = None) -> PageSigna
     # JS 壳判定：noscript 且正文占比低 / 空容器 / 脚本多文本少
     if rendered_text is not None:
         rendered_ratio = len(rendered_text.strip()) / max(1, len(html))
-        if sig.has_noscript and sig.text_ratio < 0.05:
-            sig.requires_js = True
-            sig.rendering = "csr"
-        elif rendered_ratio > 0.3 and sig.text_ratio < 0.1:
+        if sig.has_noscript and sig.text_ratio < 0.05 or rendered_ratio > 0.3 and sig.text_ratio < 0.1:
             sig.requires_js = True
             sig.rendering = "csr"
         elif sig.text_ratio >= 0.1:
@@ -150,10 +144,7 @@ def extract_signals(html: str, *, rendered_text: str | None = None) -> PageSigna
             sig.requires_js = True
             sig.rendering = "csr"
     else:
-        if sig.has_noscript and sig.text_ratio < 0.05:
-            sig.requires_js = True
-            sig.rendering = "csr"
-        elif sig.text_ratio < 0.08 and sig.script_count >= 3:
+        if sig.has_noscript and sig.text_ratio < 0.05 or sig.text_ratio < 0.08 and sig.script_count >= 3:
             sig.requires_js = True
             sig.rendering = "csr"
         else:

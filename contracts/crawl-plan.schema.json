@@ -506,6 +506,7 @@
         "additionalProperties": false,
         "required": ["claim", "observed", "method"],
         "properties": {
+          "id": {"type": "string", "pattern": "^ev_[0-9A-Za-z]+$", "description": "可选：证据引用 id，供 SiteProfile.sections[].evidence_ids[] 与计划校验器交叉引用"},
           "claim": {"type": "string", "minLength": 1},
           "url": {"type": ["string", "null"], "format": "uri"},
           "observed": {"type": "string", "minLength": 1},

@@ -67,3 +67,8 @@ playwright/.cache/
 .browsers/
 deploy/compose/data/
 deploy/compose/volumes/
+
+deploy/compose/backups/
+
+# devops local tooling
+.claude/

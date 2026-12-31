@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crawlerservice.local/contracts/events/analysis.schema.json",
+  "title": "Analysis events",
+  "description": "分析事件契约（T-P1-00 冻结，ADR-016）。事件信封沿用 docs/05 §1.4；subject.kind=analysis（plan.* 事件 P1 统一并入分析流）。本文件只定义各事件 data 的最小必填字段；正文不入事件。seq 在 subject 内单调；SSE id:=seq；心跳为注释行不计 seq；按 event_id 去重；保留 7 天。",
+  "oneOf": [
+    {"$ref": "#/$defs/analysis_started"},
+    {"$ref": "#/$defs/recon_completed"},
+    {"$ref": "#/$defs/sampling_completed"},
+    {"$ref": "#/$defs/profile_completed"},
+    {"$ref": "#/$defs/plan_drafted"},
+    {"$ref": "#/$defs/dry_run_completed"},
+    {"$ref": "#/$defs/plan_repaired"},
+    {"$ref": "#/$defs/ready"},
+    {"$ref": "#/$defs/failed"},
+    {"$ref": "#/$defs/plan_dry_run_completed"},
+    {"$ref": "#/$defs/plan_updated"},
+    {"$ref": "#/$defs/plan_approved"}
+  ],
+  "$defs": {
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event_id", "seq", "type", "tenant_id", "subject", "occurred_at", "data", "trace_id"],
+      "properties": {
+        "event_id": {"type": "string", "pattern": "^ev_[0-9A-Za-z]+$"},
+        "seq": {"type": "integer", "minimum": 1},
+        "type": {"type": "string"},
+        "tenant_id": {"type": "string"},
+        "subject": {"type": "object", "additionalProperties": false, "required": ["kind", "id"], "properties": {"kind": {"const": "analysis"}, "id": {"type": "string", "pattern": "^an_[0-9A-Za-z]+$"}}},
+        "occurred_at": {"type": "string", "format": "date-time"},
+        "data": {"type": "object"},
+        "trace_id": {"type": "string"}
+      }
+    },
+    "analysis_started": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.started"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "input"],
+          "properties": {
+            "status": {"const": "analyzing"},
+            "input": {"type": "object", "required": ["url"], "properties": {"url": {"type": "string"}, "intent": {"type": ["string", "null"]}}}
+          }
+        }
+      }
+    },
+    "recon_completed": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.recon_completed"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["signals", "url_templates_count"],
+          "properties": {
+            "signals": {"type": "object", "description": "确定性侦察信号摘要（robots/sitemap/llms.txt/框架信号），不含正文"},
+            "url_templates_count": {"type": "integer", "minimum": 0},
+            "sitemap_urls_count": {"type": ["integer", "null"]},
+            "estimated_pages": {"type": ["integer", "null"]}
+          }
+        }
+      }
+    },
+    "sampling_completed": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.sampling_completed"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["samples_count", "render_samples_count"],
+          "properties": {
+            "samples_count": {"type": "integer", "minimum": 0},
+            "render_samples_count": {"type": "integer", "minimum": 0},
+            "js_shell_detected": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "profile_completed": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.profile_completed"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["site_type"],
+          "properties": {
+            "site_type": {"type": "string"},
+            "evidence_count": {"type": "integer", "minimum": 0},
+            "risks_count": {"type": "integer", "minimum": 0},
+            "unknowns_count": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
+    "plan_drafted": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.plan_drafted"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["plan_id", "version"],
+          "properties": {
+            "plan_id": {"type": "string", "pattern": "^pl_[0-9A-Za-z]+$"},
+            "version": {"type": "integer", "minimum": 1},
+            "confidence": {"type": ["number", "null"]}
+          }
+        }
+      }
+    },
+    "dry_run_completed": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.dry_run_completed"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["plan_id", "version", "dry_run_status", "checks_passed", "checks_failed"],
+          "properties": {
+            "plan_id": {"type": "string", "pattern": "^pl_[0-9A-Za-z]+$"},
+            "version": {"type": "integer", "minimum": 1},
+            "dry_run_status": {"enum": ["passed", "failed"]},
+            "checks_passed": {"type": "integer", "minimum": 0},
+            "checks_failed": {"type": "integer", "minimum": 0},
+            "repair_round": {"type": ["integer", "null"], "minimum": 0, "maximum": 2}
+          }
+        }
+      }
+    },
+    "plan_repaired": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.plan_repaired"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["plan_id", "version", "trigger_checks"],
+          "properties": {
+            "plan_id": {"type": "string", "pattern": "^pl_[0-9A-Za-z]+$"},
+            "version": {"type": "integer", "minimum": 1},
+            "trigger_checks": {"type": "array", "items": {"type": "string"}},
+            "round": {"type": "integer", "minimum": 1, "maximum": 2}
+          }
+        }
+      }
+    },
+    "ready": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.ready"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["plan_id", "version", "status"],
+          "properties": {
+            "plan_id": {"type": "string", "pattern": "^pl_[0-9A-Za-z]+$"},
+            "version": {"type": "integer", "minimum": 1},
+            "status": {"const": "ready"}
+          }
+        }
+      }
+    },
+    "failed": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "analysis.failed"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["error"],
+          "properties": {
+            "error": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}},
+            "partial": {"type": "boolean", "description": "是否保留已产出部分（预算耗尽时为 true）"}
+          }
+        }
+      }
+    },
+    "plan_dry_run_completed": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "plan.dry_run_completed"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["plan_id", "version", "dry_run_status"],
+          "properties": {
+            "plan_id": {"type": "string", "pattern": "^pl_[0-9A-Za-z]+$"},
+            "version": {"type": "integer", "minimum": 1},
+            "dry_run_status": {"enum": ["passed", "failed"]},
+            "repair_round": {"type": ["integer", "null"]}
+          }
+        }
+      }
+    },
+    "plan_updated": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "plan.updated"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["plan_id", "version", "source"],
+          "properties": {
+            "plan_id": {"type": "string", "pattern": "^pl_[0-9A-Za-z]+$"},
+            "version": {"type": "integer", "minimum": 1},
+            "source": {"enum": ["dry_run_fix", "human_edit", "runtime_replan"]},
+            "requires_dry_run": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "plan_approved": {
+      "allOf": [{"$ref": "#/$defs/envelope"}],
+      "properties": {
+        "type": {"const": "plan.approved"},
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["plan_id", "version", "approved_by"],
+          "properties": {
+            "plan_id": {"type": "string", "pattern": "^pl_[0-9A-Za-z]+$"},
+            "version": {"type": "integer", "minimum": 1},
+            "approved_by": {"type": "string"},
+            "channel": {"enum": ["web", "rest", "mcp"]}
+          }
+        }
+      }
+    }
+  }
+}

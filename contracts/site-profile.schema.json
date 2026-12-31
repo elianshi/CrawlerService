@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crawlerservice.local/contracts/site-profile.schema.json",
+  "title": "SiteProfile",
+  "description": "站点画像契约（T-P1-00 冻结）。由 LLM site_profile 任务产出、服务端校验后落 site_profiles 表；CrawlPlan 的 scope/strategy 以此为依据。evidence[].id 供 sections[].evidence_ids[] 引用；所有结论必须带证据引用，无证据项进入 risks/unknowns。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "analysis_id",
+    "site_type",
+    "languages",
+    "signals",
+    "sections",
+    "evidence",
+    "risks",
+    "unknowns"
+  ],
+  "properties": {
+    "analysis_id": {"type": "string", "pattern": "^an_[0-9A-Za-z]+$"},
+    "site_type": {
+      "enum": [
+        "docs",
+        "help_center",
+        "blog",
+        "news",
+        "product_marketing",
+        "pricing",
+        "ecommerce_catalog",
+        "wiki",
+        "forum",
+        "academic",
+        "government",
+        "api_reference",
+        "mixed",
+        "unknown"
+      ],
+      "description": "站点类型（docs/03 §3.3 枚举）"
+    },
+    "languages": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"},
+      "description": "BCP 47 语言标签；空数组 = 未检出/不限制"
+    },
+    "signals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["robots_present", "sitemap_urls_count", "llms_txt_present", "framework", "rendering", "requires_js"],
+      "properties": {
+        "robots_present": {"type": "boolean"},
+        "robots_allows_crawl": {"type": "boolean", "description": "核心路径是否允许抓取（robots 判定结果）"},
+        "sitemap_urls_count": {"type": "integer", "minimum": 0, "description": "sitemap 可解析 URL 总数（含 index 展开后的计数）"},
+        "sitemap_indexed": {"type": "boolean", "description": "sitemap 是否为索引（sitemap index）"},
+        "llms_txt_present": {"type": "boolean"},
+        "framework": {
+          "enum": ["vitepress", "vuepress", "docusaurus", "next", "nuxt", "astro", "hugo", "gatsby", "wordpress", "gitbook", "mkdocs", "sveltekit", "unknown"],
+          "description": "框架信号（docs/03 §3.2 特征提取）"
+        },
+        "rendering": {"enum": ["ssr", "ssg", "csr", "hybrid"], "description": "渲染方式判定"},
+        "requires_js": {"type": "boolean", "description": "JS 壳判定（正文文本占比低/noscript/空容器）"},
+        "has_api_endpoints": {"type": "boolean", "description": "网络嗅探是否发现 JSON/API 端点"},
+        "estimated_pages": {"type": ["integer", "null"], "minimum": 0, "description": "规模估算（区间上界或点估计）"},
+        "navigation_depth": {"type": ["integer", "null"], "minimum": 0, "description": "导航深度观测"}
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "url_patterns", "value", "evidence_ids"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "url_patterns": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+          "value": {"enum": ["high", "medium", "low"], "description": "对采集目标的价值"},
+          "evidence_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "pattern": "^ev_[0-9A-Za-z]+$"},
+            "description": "引用 evidence[].id；每个 section 至少一条"
+          }
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "severity", "description"],
+        "properties": {
+          "code": {
+            "enum": [
+              "robots_restricted",
+              "bot_blocking",
+              "login_required",
+              "paywall_suspected",
+              "copyright_sensitive",
+              "pii_suspected",
+              "infinite_pagination",
+              "locale_mix",
+              "api_endpoint_fragile",
+              "terms_restricted",
+              "other"
+            ]
+          },
+          "severity": {"enum": ["low", "medium", "high"]},
+          "description": {"type": "string", "minLength": 1},
+          "mitigation": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question"],
+        "properties": {
+          "question": {"type": "string", "minLength": 1},
+          "suggested_probe": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "claim", "observed", "method"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^ev_[0-9A-Za-z]+$", "description": "供 sections[].evidence_ids[] 引用；同 profile 内唯一"},
+          "claim": {"type": "string", "minLength": 1},
+          "url": {"type": ["string", "null"], "format": "uri"},
+          "observed": {"type": "string", "minLength": 1},
+          "method": {
+            "enum": [
+              "robots",
+              "sitemap",
+              "llms_txt",
+              "html",
+              "http_headers",
+              "rendered_dom",
+              "network_log",
+              "sample_extract",
+              "human_input"
+            ]
+          },
+          "captured_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "hypothesis_only": {"type": "boolean", "const": true, "description": "画像为假设（LLM 产出），经干跑/人工复核后才成为事实"}
+  }
+}

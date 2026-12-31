@@ -12,10 +12,6 @@ from crawl_runtime.fetch.headless_browser import HeadlessBrowserProvider
 from crawl_runtime.guard.guard import UrlGuard
 from tests.conftest import make_settings
 
-pytestmark = pytest.mark.skipif(
-    not _playwright_available(), reason="playwright 未安装（browser extra）"
-) if False else None
-
 
 def _playwright_available() -> bool:
     try:

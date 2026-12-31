@@ -16,7 +16,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/elianshi/CrawlerService/control-api/internal/analysis"
 	"github.com/elianshi/CrawlerService/control-api/internal/gateway"
+	"github.com/elianshi/CrawlerService/control-api/internal/guard"
 	"github.com/elianshi/CrawlerService/control-api/internal/objstore"
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
 	"github.com/elianshi/CrawlerService/control-api/internal/queue"
@@ -150,6 +152,13 @@ func serve(args []string) error {
 		}},
 	)
 
+	// T-P1-12：Guard 预检客户端（失败关闭）+ 分析用例层（nil 时 /v1/analyses 501）。
+	guardClient := guard.NewClient(guard.Options{
+		BaseURL: env.CrawlRuntimeBaseURL,
+		Token:   env.CrawlRuntimeToken,
+	})
+	analysisSvc := analysis.NewService(pool, guardClient)
+
 	router := gateway.NewRouter(gateway.Dependencies{
 		Logger:      logger,
 		Metrics:     metrics,
@@ -157,6 +166,7 @@ func serve(args []string) error {
 		Idempotency: idempotency,
 		Readiness:   checker,
 		RatePerMin:  env.RateLimitPerMin,
+		Analyses:    analysisSvc,
 	})
 	admin := gateway.NewAdminRouter(promRegistry)
 

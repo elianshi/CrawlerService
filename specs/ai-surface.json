@@ -1,0 +1,169 @@
+{
+  "spec_version": "1.0",
+  "updated_at": "2026-12-31",
+  "policy": {
+    "change_rule": "任何影响外部可观察行为的变更必须在同一 PR 同步更新 specs/mcp/tools.json、受影响的 specs/skills/*/SKILL.md、specs/ai-surface.json 与 docs/ 对应文档；见 specs/README.md 与 docs/08-ai-surface-and-contracts.md。",
+    "check_script": "scripts/check-ai-surface.py",
+    "versioning": "tool contract_version=major.minor；skill version=semver；破坏性变更需在 MILESTONES.md 记录迁移窗口"
+  },
+  "services": [
+    {
+      "id": "control-api",
+      "kind": "go-modular-monolith",
+      "role": "控制面：Gateway、站点分析、CrawlPlan、任务/Frontier/预算、事件/审计",
+      "data_ownership": ["control"],
+      "mcp_server": "crawler-control",
+      "contracts": ["docs/05-api-contract.md", "docs/02-domain-model.md", "docs/03-ai-crawl-planning.md", "contracts/crawl-plan.schema.json"],
+      "skills": ["site-to-crawl-plan", "crawl-and-monitor", "incremental-refresh"]
+    },
+    {
+      "id": "knowledge-service",
+      "kind": "go-service",
+      "role": "内置精简知识库（仿 RAGFlow 核心机制）：入库、切片模板、混合检索、引用问答、外部 KB 适配器",
+      "data_ownership": ["knowledge"],
+      "mcp_server": "crawler-knowledge",
+      "contracts": ["docs/04-knowledge-pipeline.md", "docs/05-api-contract.md"],
+      "skills": ["knowledge-ingest-and-curate", "knowledge-retrieval-qa"]
+    },
+    {
+      "id": "doc-parse",
+      "kind": "python-service",
+      "role": "文档解析：PDF/Office 版面分析、OCR、表格识别、转 Markdown",
+      "data_ownership": [],
+      "mcp_server": "crawler-docs",
+      "contracts": ["docs/04-knowledge-pipeline.md", "docs/07-service-decomposition.md"],
+      "skills": ["document-parse"]
+    },
+    {
+      "id": "crawl-runtime",
+      "kind": "python-service",
+      "role": "采集执行面：HTTP/CLI/无头浏览器/无头指纹浏览器 MCP/Provider，正文抽取与快照",
+      "data_ownership": [],
+      "mcp_server": null,
+      "mcp_exemption": "执行面服务，不直接接受外部 AI 调用；由 control-api 任务驱动，并作为 MCP Client 消费外部无头指纹浏览器 MCP（受 FetchProvider 合同约束）。",
+      "contracts": ["docs/01-architecture.md", "docs/03-ai-crawl-planning.md", "docs/06-security-and-compliance.md"],
+      "skills": []
+    },
+    {
+      "id": "web",
+      "kind": "vue-app",
+      "role": "控制台前端",
+      "data_ownership": [],
+      "mcp_server": null,
+      "mcp_exemption": "纯前端，不提供 MCP；通过 REST/SSE 使用 control-api 与 knowledge-service。",
+      "contracts": ["docs/05-api-contract.md"],
+      "skills": []
+    }
+  ],
+  "mcp_servers": [
+    {
+      "name": "crawler-control",
+      "service": "control-api",
+      "path": "/mcp/control",
+      "tools": [
+        "analyze_site",
+        "get_analysis",
+        "get_plan",
+        "edit_plan",
+        "dry_run_plan",
+        "approve_plan",
+        "crawl_site",
+        "get_crawl_status",
+        "get_task_events",
+        "list_pages",
+        "get_page",
+        "crawl_action",
+        "list_plan_patches",
+        "apply_plan_patch",
+        "refresh_task",
+        "get_page_diff"
+      ]
+    },
+    {
+      "name": "crawler-knowledge",
+      "service": "knowledge-service",
+      "path": "/mcp/knowledge",
+      "tools": [
+        "list_knowledge_bases",
+        "create_knowledge_base",
+        "list_chunk_templates",
+        "get_ingestion_status",
+        "list_kb_documents",
+        "get_kb_document",
+        "delete_kb_document",
+        "kb_retrieve",
+        "kb_ask",
+        "get_kb_ask_result"
+      ]
+    },
+    {
+      "name": "crawler-docs",
+      "service": "doc-parse",
+      "path": "/mcp/docs",
+      "tools": [
+        "parse_document",
+        "get_parse_status"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "id": "site-to-crawl-plan",
+      "path": "specs/skills/site-to-crawl-plan/SKILL.md",
+      "service": "control-api",
+      "risk_level": "medium",
+      "tools": ["analyze_site", "get_analysis", "get_plan", "edit_plan", "dry_run_plan", "approve_plan"]
+    },
+    {
+      "id": "crawl-and-monitor",
+      "path": "specs/skills/crawl-and-monitor/SKILL.md",
+      "service": "control-api",
+      "risk_level": "medium",
+      "tools": ["crawl_site", "get_crawl_status", "get_task_events", "list_pages", "get_page", "crawl_action", "list_plan_patches", "apply_plan_patch"]
+    },
+    {
+      "id": "incremental-refresh",
+      "path": "specs/skills/incremental-refresh/SKILL.md",
+      "service": "control-api",
+      "risk_level": "medium",
+      "tools": ["get_crawl_status", "refresh_task", "get_page_diff", "get_ingestion_status", "list_pages"]
+    },
+    {
+      "id": "knowledge-ingest-and-curate",
+      "path": "specs/skills/knowledge-ingest-and-curate/SKILL.md",
+      "service": "knowledge-service",
+      "risk_level": "high",
+      "tools": ["list_knowledge_bases", "create_knowledge_base", "list_chunk_templates", "get_ingestion_status", "list_kb_documents", "get_kb_document", "delete_kb_document", "kb_retrieve"]
+    },
+    {
+      "id": "knowledge-retrieval-qa",
+      "path": "specs/skills/knowledge-retrieval-qa/SKILL.md",
+      "service": "knowledge-service",
+      "risk_level": "low",
+      "tools": ["kb_retrieve", "kb_ask", "get_kb_ask_result", "get_kb_document"]
+    },
+    {
+      "id": "document-parse",
+      "path": "specs/skills/document-parse/SKILL.md",
+      "service": "doc-parse",
+      "risk_level": "low",
+      "tools": ["parse_document", "get_parse_status"]
+    }
+  ],
+  "consumed_mcp_servers": [
+    {
+      "name": "browser-mcp",
+      "purpose": "无头指纹浏览器 MCP：为 fingerprint_browser_mcp 抓取模式提供渲染、交互、截图/PDF 能力",
+      "consumer": "crawl-runtime",
+      "adapter": "crawl-runtime FetchProvider: fingerprint_browser_mcp",
+      "tool_allowlist": ["navigate", "snapshot", "screenshot", "pdf", "click", "type", "scroll", "evaluate"],
+      "policy_refs": ["docs/03-ai-crawl-planning.md", "docs/06-security-and-compliance.md", "docs/08-ai-surface-and-contracts.md"]
+    }
+  ],
+  "documents": {
+    "normative": "docs/08-ai-surface-and-contracts.md",
+    "api_contract": "docs/05-api-contract.md",
+    "service_decomposition": "docs/07-service-decomposition.md",
+    "security": "docs/06-security-and-compliance.md"
+  }
+}

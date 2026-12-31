@@ -1,0 +1,69 @@
+# --- OS / IDE ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+
+# --- Secrets & local env (never commit) ---
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+secrets/
+
+# --- Go ---
+bin/
+*.exe
+*.exe~
+*.test
+*.out
+coverage.out
+coverage.html
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+dist/
+build/
+
+# --- Node / Vue ---
+node_modules/
+web/dist/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# --- Runtime / local data ---
+tmp/
+temp/
+logs/
+*.log
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+.browsers/
+deploy/compose/data/
+deploy/compose/volumes/

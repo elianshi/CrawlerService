@@ -92,7 +92,8 @@ services:
 
   migrate:
     build:
-      context: ../control-api
+      context: ..
+      dockerfile: control-api/Dockerfile
     command: ["/app/migrate", "up"]
     environment:
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?set in deploy/compose/.env}
@@ -105,7 +106,8 @@ services:
 
   control-api:
     build:
-      context: ../control-api
+      context: ..
+      dockerfile: control-api/Dockerfile
     environment:
       APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: ${LOG_LEVEL:-info}

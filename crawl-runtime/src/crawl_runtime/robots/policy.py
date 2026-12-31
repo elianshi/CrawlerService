@@ -78,7 +78,7 @@ class RobotsPolicy:
         robots_url = f"{parts.scheme}://{host}{port_part}/robots.txt"
         started = time.monotonic()
         try:
-            verdict_verdict = self._guard.check(robots_url); print("DBG guard ok:", robots_url, verdict_verdict.ips)
+            verdict_verdict = self._guard.check(robots_url)
         except GuardError as exc:
             ROBOTS_RETRIEVAL.add(result="guard_rejected")
             return RobotsVerdict(
@@ -99,7 +99,7 @@ class RobotsPolicy:
             )
             async with client:
                 text, status, final_url = await self._get_with_redirects(client, verdict_verdict.url.url)
-                print("DBG fetched:", status, repr(text[:40]), final_url)
+                print("DBG fetched:", status, repr(text[:30]))
         except (GuardError, httpx.HTTPError, TimeoutError) as exc:
             print("DBG unreachable:", type(exc).__name__, exc)
             ROBOTS_RETRIEVAL.add(result="unreachable")
@@ -109,14 +109,9 @@ class RobotsPolicy:
 
         if status == 200:
             rf = parse_robots(text, max_bytes=self._settings.robots_max_bytes)
-            print("DBG 200 groups:", rf.groups, "sitemaps:", rf.sitemaps)
             ROBOTS_RETRIEVAL.add(result="ok")
-            decision, rule = _decide(rf, self._settings.crawl_user_agent, final_url)
-            from urllib.parse import urlsplit as _us
-            _p = _us(final_url); _path = _p.path or "/"
-            print("DBG decide in:", decision, rule, "| parts:", _p, "| path:", _path, "| query:", _p.query)
-            print("DBG rules_for:", rf.rules_for(self._settings.crawl_user_agent))
-            print("DBG candidates:", [r for r in rf.rules_for(self._settings.crawl_user_agent) if r.matches(_path)])
+            decision, rule = _decide(rf, self._settings.crawl_user_agent, url)
+            print("DBG decide:", decision, rule)
             ROBOTS_DECISIONS.add(decision=str(decision), rule=rule or "none")
             return RobotsVerdict(
                 decision,

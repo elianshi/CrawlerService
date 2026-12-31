@@ -42,6 +42,7 @@ class HeadlessBrowserProvider(FetchProvider):
         self._enabled = enabled
         self._browser: Any | None = None
         self._lock = asyncio.Lock()
+        self._resolver_rules: str = ""  # launch 前由首个 fetch 设置（host-resolver-rules）
 
     def capabilities(self) -> ProviderCapabilities:
         return ProviderCapabilities(
@@ -69,14 +70,15 @@ class HeadlessBrowserProvider(FetchProvider):
             from playwright.async_api import async_playwright
 
             pw = await async_playwright().start()
-            self._browser = await pw.chromium.launch(
-                headless=True,
-                args=[
-                    "--no-sandbox",
-                    "--disable-dev-shm-usage",
-                    "--disable-gpu",
-                ],
-            )
+            args = [
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--disable-gpu",
+            ]
+            if self._resolver_rules:
+                # 固定 IP：Chromium 内部解析直接使用批准 IP（不绕 Guard）
+                args.append(f"--host-resolver-rules={self._resolver_rules}")
+            self._browser = await pw.chromium.launch(headless=True, args=args)
             return self._browser
 
     async def aclose(self) -> None:
@@ -105,24 +107,14 @@ class HeadlessBrowserProvider(FetchProvider):
         network_log: list[dict[str, Any]] = []
         redirects: list[RedirectHop] = []
 
-        # --host-resolver-rules：把 Guard 批准的主机映射到固定 IP（Chromium 内部解析不绕 Guard）
-        resolver_rules = ", ".join(
-            f"'{verdict.url.host} {str(ip)}'" for ip in verdict.ips
-        ) if verdict.ips else ""
+        # --host-resolver-rules 在 launch 时注入（见 _ensure_browser 的 _resolver_rules）；
+        # page.route 拦截非 allowlist 子资源作为第二道防线。
         context = await browser.new_context(
             service_workers="block",
             user_agent=req.user_agent or "CrawlerServiceBot/0.1",
             ignore_https_errors=False,
-            extra_http_headers={"X-CrawlerService": "1"},
         )
         page = await context.new_page()
-        if resolver_rules:
-            # Chromium 109+ 经 CDP 注入 host resolver rules（P1 近似：route 拦截兜底）
-            try:
-                cdp = await context.new_cdp_session(page)
-                await cdp.send("Network.enable")
-            except Exception:
-                pass
 
         allowed_hosts = {verdict.url.host, *(str(ip) for ip in verdict.ips)}
 

@@ -1,0 +1,98 @@
+/**
+ * zh-CN 文案（u1-submit.md §5 与 u2-plan-review.md 的 key）。
+ * P1 只做中文；key 化以便后续补英文。组件不内联长文案。
+ */
+export const texts = {
+  app: {
+    title: 'CrawlerService',
+    theme: '主题',
+    skipToMain: '跳到主内容',
+  },
+  u1: {
+    eyebrow: '01 · 新建分析',
+    title: '提交站点，生成抓取计划',
+    subtitle: '先侦察、再抽样分析，约 1–2 分钟给出可审查的计划草案。',
+    url: {
+      label: '站点入口 URL',
+      placeholder: 'https://docs.example.com',
+      help: '只接受公开的 http/https 地址；内网与云元数据地址会被安全守卫拒绝。',
+      errEmpty: '请输入站点入口 URL',
+      errNotAbsolute: '这不是一个完整的链接，请包含 https://',
+      errScheme: '只支持 http 或 https 链接',
+      errCredentials: '链接里不能包含用户名或密码',
+      errTooLong: '链接过长',
+    },
+    intent: {
+      label: '意图（可选）',
+      placeholder: '例如：只抓产品文档和定价页，中文优先，每周更新',
+      help: '不填则按默认意图：抓取站点主要的公开内容。',
+      errTooLong: '意图最多 500 字，超出的部分不会提交',
+    },
+    adv: {
+      summary: '高级选项',
+      dynamic: (parts: string[]) => parts.join(' · '),
+      langLabel: '语言偏好（可选）',
+      langAuto: '自动识别（默认）',
+      maxPagesLabel: '页数上限（可选）',
+      maxPagesHelp: '填写后作为本次分析的规模上限。',
+      maxPagesErr: '请输入大于 0 的整数',
+      budgetLabel: '规划 LLM 预算上限（可选）',
+      budgetHelp: '默认 $0.10；用尽即停止并报告。',
+      budgetErr: '请输入不小于 0 的金额',
+      kbLabel: '目标知识库（可选）',
+      kbNone: '不指定（仅产出计划与快照）',
+    },
+    submit: '开始分析',
+    submitBusy: '正在提交…',
+    submitDisabledReason: '先填入一个有效的 http/https 链接',
+    submitSlowHint: '正在安全校验链接…',
+    clear: '清空',
+    back: '← 新建分析',
+    err: {
+      guard: '这个地址指向内网或云元数据，出于安全原因不能分析。',
+      redirect: '该链接会跳转到不允许的地址，已拒绝分析。',
+      rateLimited: '操作太频繁，请稍后再试。',
+      unreachable: '无法访问该站点，请确认链接可公开打开后重试。',
+      budget: '已达规划预算上限，已停止分析。调高「规划 LLM 预算上限」后重试即可。',
+      invalidRequest: '请求格式有误，请检查填写的链接与选项。',
+      unauthorized: '登录已失效或无权限，请重新登录。',
+      internal: '服务暂时不可用，请稍后重试。',
+    },
+    progress: {
+      titleQueued: '已进入队列，等待分析器接手…',
+      titleAnalyzing: (host: string) => `正在分析 ${host}`,
+      elapsed: (mmss: string) => `已用时 ${mmss}`,
+      reconnecting: '连接中断，正在重连…',
+      reconciled: '已重新拉取最新状态',
+      connectionOk: '连接正常',
+      phases: ['侦察', '抽样', '站点画像', '计划草案', '干跑校验'],
+      phaseDesc: [
+        'robots.txt · sitemap.xml · llms.txt · 首页与响应头',
+        '按 URL 模板分层抽样，浏览器渲染嗅探',
+        'LLM 理解站点类型、栏目、价值与风险',
+        '生成 CrawlPlan 草案（范围、策略、知识输出、预算）',
+        '校验、抽样抽取质量与估算（未通过最多自动修订 2 轮）',
+      ],
+      statePending: '待开始',
+      stateActive: '进行中',
+      stateDone: '已完成',
+      stateFailed: '失败',
+      repairRow: (round: number, summary: string) => `第 ${round} 轮自动修订 · ${summary}`,
+      repairFallback: '修正了未通过校验的字段，正在重新干跑',
+      opening: '分析完成，正在打开计划审查台…',
+    },
+    fail: {
+      title: '分析失败',
+      actionRetry: '重试分析',
+      actionEdit: '修改输入',
+    },
+    copy: '复制',
+    copied: '已复制',
+    notFound: {
+      title: '找不到这次分析',
+      action: '返回新建分析',
+    },
+  },
+} as const
+
+export type Texts = typeof texts

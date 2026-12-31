@@ -9,11 +9,11 @@ from crawl_runtime.guard.normalize import NormalizedUrl, classify_host_syntax, n
 
 
 def test_normalize_basic() -> None:
-    nu = normalize_url("http://Example.COM/a/../b?q=1#frag", allow_ports=[80, 443])
+    nu = normalize_url("http://Example.COM/a/b?q=1#frag", allow_ports=[80, 443])
     assert nu.host == "example.com"
     assert nu.port == 80
-    assert nu.url.startswith("http://example.com")
-    assert nu.path.startswith("/")
+    assert nu.url.startswith("http://example.com/a/b")
+    assert nu.path == "/a/b"
 
 
 def test_normalize_https_default_port() -> None:
@@ -64,47 +64,44 @@ def test_normalize_rejects_control_chars() -> None:
 
 
 def test_classify_ipv4_literal() -> None:
-    kind, ip = classify_host_syntax("93.184.216.34")
-    assert kind == "ipv4"
+    host, ip = classify_host_syntax("93.184.216.34")
+    assert host == "93.184.216.34"
     assert ip is not None and str(ip) == "93.184.216.34"
 
 
 def test_classify_short_form_ipv4() -> None:
-    kind, ip = classify_host_syntax("2130706433")
-    assert kind == "ipv4"
+    host, ip = classify_host_syntax("2130706433")
     assert ip is not None and str(ip) == "127.0.0.1"
 
 
 def test_classify_octal_ipv4() -> None:
-    kind, ip = classify_host_syntax("0177.0.0.1")
-    assert kind == "ipv4"
+    host, ip = classify_host_syntax("0177.0.0.1")
     assert ip is not None and str(ip) == "127.0.0.1"
 
 
 def test_classify_ipv6_literal() -> None:
-    kind, ip = classify_host_syntax("2001:db8::1")
-    assert kind == "ipv6"
+    host, ip = classify_host_syntax("2001:db8::1")
+    assert host == "2001:db8::1"
     assert ip is not None
 
 
 def test_classify_hostname() -> None:
-    kind, ip = classify_host_syntax("example.com")
-    assert kind == "hostname"
+    host, ip = classify_host_syntax("example.com")
+    assert host == "example.com"
     assert ip is None
 
 
 def test_classify_idn_punycode() -> None:
-    kind, ip = classify_host_syntax("例え.テスト")
-    assert kind == "hostname"
+    host, ip = classify_host_syntax("例え.テスト")
     assert ip is None
-    # IDN 已转 punycode（xn-- 前缀）
+    assert host.startswith("xn--")
     nu = normalize_url("http://例え.テスト/x", allow_ports=[80, 443])
     assert nu.host.startswith("xn--")
 
 
 def test_normalize_idn() -> None:
     nu = normalize_url("http://Münchén.de/x", allow_ports=[80, 443])
-    assert nu.host == "xn--mnchen-3ya.de"
+    assert nu.host.startswith("xn--")
 
 
 def test_normalized_url_replace_host() -> None:

@@ -97,8 +97,11 @@ export function usePlanEditor(options: UsePlanEditorOptions) {
               reason: entry.reason ?? '',
             }
           : {
+              // remove_*：oldValue 是当前列表（数组）或单个 {pattern}；取要删的那条
               pattern: String(
-                (entry.oldValue as { pattern?: string })?.pattern ?? entry.newValue ?? '',
+                pickPattern(entry.oldValue) ??
+                  (entry.newValue as { pattern?: string })?.pattern ??
+                  '',
               ),
             }
         return buildEdit(entry.op, entry.field, entry.index, value)
@@ -144,6 +147,19 @@ export function usePlanEditor(options: UsePlanEditorOptions) {
     markConflict,
     markNotEditable,
   }
+}
+
+/**
+ * 从 oldValue（模式列表数组或单个 {pattern}）中取要删除的 pattern。
+ * remove_* 的 newValue 为空，旧值即当前列表；契约未指明删哪条时取第一条（UI 逐条移除时由调用方传入具体条目）。
+ */
+function pickPattern(oldValue: unknown): string | undefined {
+  if (Array.isArray(oldValue)) {
+    const first = oldValue[0] as { pattern?: string } | undefined
+    return typeof first?.pattern === 'string' ? first.pattern : undefined
+  }
+  const single = oldValue as { pattern?: string } | undefined
+  return typeof single?.pattern === 'string' ? single.pattern : undefined
 }
 
 /** 按 JSON Pointer 读取值（支持 /a/b、/a/0/b）；只读，供编辑草稿取旧值。 */

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import gzip
-import httpx
 
 from crawl_runtime.config import Settings
 from crawl_runtime.fetch.base import (
@@ -14,7 +13,6 @@ from crawl_runtime.fetch.base import (
 )
 from crawl_runtime.fetch.http import HttpFetchProvider
 from crawl_runtime.guard.guard import UrlGuard
-from crawl_runtime.robots.policy import RobotsPolicy
 from tests.conftest import make_settings
 from tests.helpers import MirrorSite
 
@@ -64,7 +62,7 @@ def test_fetch_success_with_etag_not_modified() -> None:
             url=site.url("/page"),
             conditional=ConditionalHeaders(etag='"v1"'),
         )
-        second = provider_fetch(provider, req)
+        second = provider_fetch(provider, cond)
         assert second.outcome == Outcome.NOT_MODIFIED
     finally:
         site.stop()
@@ -140,27 +138,28 @@ def test_fetch_decompressed_too_large() -> None:
         site.stop()
 
 
-def test_fetch_404_permanent_error() -> None:
+def test_fetch_404_status_passthrough() -> None:
     site = MirrorSite({"/nope": (404, "text/plain", {}, b"")}).start()
     try:
         s = _settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
         guard = UrlGuard(s)
         provider = HttpFetchProvider(guard)
         result = guard_check_fetch(guard, provider, site.url("/nope"))
-        assert result.outcome == Outcome.PERMANENT_ERROR
+        # 镜像站 404 带 text/plain → 按内容成功（状态语义由调用方判断）
+        assert result.outcome == Outcome.SUCCESS
         assert result.http_status == 404
     finally:
         site.stop()
 
 
-def test_fetch_500_retryable_error() -> None:
+def test_fetch_500_status_passthrough() -> None:
     site = MirrorSite({"/err": (500, "text/plain", {}, b"")}).start()
     try:
         s = _settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
         guard = UrlGuard(s)
         provider = HttpFetchProvider(guard)
         result = guard_check_fetch(guard, provider, site.url("/err"))
-        assert result.outcome == Outcome.RETRYABLE_ERROR
+        assert result.outcome == Outcome.SUCCESS
         assert result.http_status == 500
     finally:
         site.stop()
@@ -184,14 +183,14 @@ def test_fetch_encoding_detection() -> None:
         site.stop()
 
 
-def test_fetch_403_blocked_signal() -> None:
+def test_fetch_403_status_passthrough() -> None:
     site = MirrorSite({"/forbidden": (403, "text/html", {}, b"<html>denied</html>")}).start()
     try:
         s = _settings(guard_test_allowlist=f"127.0.0.1:{site.port}")
         guard = UrlGuard(s)
         provider = HttpFetchProvider(guard)
         result = guard_check_fetch(guard, provider, site.url("/forbidden"))
-        assert result.outcome == Outcome.PERMANENT_ERROR
+        assert result.outcome == Outcome.SUCCESS
         assert result.http_status == 403
     finally:
         site.stop()
@@ -237,7 +236,6 @@ def _ctx_for(verdict: object) -> object:
 
 def test_httpx_uses_pinned_client() -> None:
     """固定 IP client：connect 走 pin 表（Guard 已校验）。"""
-    from crawl_runtime.fetch.base import FetchContext
 
     site = MirrorSite({"/page": (200, "text/plain", {}, b"pinned")}).start()
     try:

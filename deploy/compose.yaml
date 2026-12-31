@@ -34,6 +34,8 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set in deploy/compose/.env}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set in deploy/compose/.env}
     volumes:
       - redisdata:/data
     ports:

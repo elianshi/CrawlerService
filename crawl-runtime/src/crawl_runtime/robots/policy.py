@@ -62,6 +62,7 @@ class RobotsPolicy:
             return _with_cached(cached.verdict)
 
         verdict = await self._fetch_and_parse(url)
+        print("DBG fetch verdict:", verdict.decision, verdict.rule, "for", url)
         ttl = (
             self._settings.robots_cache_ttl_s
             if verdict.decision != RobotsDecision.UNAVAILABLE
@@ -79,7 +80,6 @@ class RobotsPolicy:
         started = time.monotonic()
         try:
             verdict_verdict = self._guard.check(robots_url)
-            print("DBG guard ok:", robots_url, verdict_verdict.ips, "cache:", len(self._cache))
         except GuardError as exc:
             ROBOTS_RETRIEVAL.add(result="guard_rejected")
             return RobotsVerdict(
@@ -100,8 +100,7 @@ class RobotsPolicy:
             )
             async with client:
                 text, status, final_url = await self._get_with_redirects(client, verdict_verdict.url.url)
-        except (GuardError, httpx.HTTPError, TimeoutError) as exc:
-            print("DBG unreachable:", type(exc).__name__, exc)
+        except (GuardError, httpx.HTTPError, TimeoutError):
             ROBOTS_RETRIEVAL.add(result="unreachable")
             return RobotsVerdict(
                 RobotsDecision.UNAVAILABLE, allowed=False, rule="unreachable", fetched_at=started
@@ -111,6 +110,7 @@ class RobotsPolicy:
             rf = parse_robots(text, max_bytes=self._settings.robots_max_bytes)
             ROBOTS_RETRIEVAL.add(result="ok")
             decision, rule = _decide(rf, self._settings.crawl_user_agent, url)
+            print("DBG decide:", decision, rule, "url:", url, "ua:", self._settings.crawl_user_agent[:20])
             ROBOTS_DECISIONS.add(decision=str(decision), rule=rule or "none")
             return RobotsVerdict(
                 decision,

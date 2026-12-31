@@ -1,4 +1,5 @@
-# 构建上下文：仅 pyproject/uv.lock/src 进镜像；测试与工具链不进
+# 构建上下文：仅 pyproject/uv.lock/README/src 进镜像；测试与工具链不进
+# （pyproject readme = "README.md"，uv build 需要 README.md 存在）
 tests/
 __pycache__/
 *.pyc
@@ -6,6 +7,5 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 .venv/
-README.md
 .env
 .env.*

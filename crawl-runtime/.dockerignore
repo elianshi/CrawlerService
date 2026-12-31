@@ -1,0 +1,11 @@
+# 构建上下文：仅 pyproject/uv.lock/src 进镜像；测试与工具链不进
+tests/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+README.md
+.env
+.env.*

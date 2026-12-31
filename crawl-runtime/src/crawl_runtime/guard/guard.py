@@ -19,7 +19,7 @@ from crawl_runtime.guard.dialer import build_pinned_pool, make_ssl_context
 from crawl_runtime.guard.errors import GuardError, GuardReason
 from crawl_runtime.guard.iprules import is_local_name
 from crawl_runtime.guard.normalize import NormalizedUrl, classify_host_syntax, normalize_url
-from crawl_runtime.guard.resolver import GuardResolver
+from crawl_runtime.guard.resolver import GuardResolver, parse_hostmap
 from crawl_runtime.observe.logging import get_logger
 from crawl_runtime.observe.metrics import URL_GUARD_REJECTED
 
@@ -43,6 +43,7 @@ class UrlGuard:
             timeout_s=settings.guard_dns_timeout_ms / 1000.0,
             cache_ttl_s=settings.guard_dns_cache_ttl_s,
             negative_ttl_s=settings.guard_dns_cache_negative_ttl_s,
+            hostmap=parse_hostmap(settings.guard_hostmap),
         )
         self._test_allowlist = settings.test_allowlist_hosts
         if settings.app_env == "production" and settings.guard_test_allowlist.strip():

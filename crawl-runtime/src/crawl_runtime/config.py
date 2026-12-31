@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     guard_max_decompressed_bytes: int = 20 * 1024 * 1024
     guard_max_redirects: int = 5
     guard_test_allowlist: str = ""  # 逗号分隔 host[:port]；仅 dev/test 生效
+    guard_hostmap: str = ""  # `host=ip;host=ip`（分号分隔）；测试/镜像站 DNS 映射（dev/test）
 
     # ── robots（RFC 9309 / docs/06 §3）──
     crawl_user_agent: str = "CrawlerServiceBot/0.1 (+https://crawlerservice.local/bot)"

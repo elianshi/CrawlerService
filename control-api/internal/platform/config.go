@@ -55,9 +55,21 @@ type Env struct {
 	LLMMaxRetries     int
 	AnalysisLLMBudget float64
 
-	// crawl-runtime 内部 API（T-P1-12 Guard 预检；X-Service-Token 鉴权）
+	// crawl-runtime 内部 API（T-P1-12 Guard 预检；T-P1-13 fetch/render-sample 代理；X-Service-Token 鉴权）
 	CrawlRuntimeBaseURL string
 	CrawlRuntimeToken   string
+
+	// 分析编排（T-P1-13）
+	AnalysisRunnerEnabled  bool   // ANALYSIS_RUNNER_ENABLED（false = 不启动后台 runner；测试/单实例）
+	AnalysisMaxRequests    int    // 单分析请求数预算（侦察+抽样；默认 30，docs/03 §3.1）
+	AnalysisMaxBytes       int64  // 单分析字节预算（默认 10MiB）
+	AnalysisMaxDurationSec int    // 单分析时长预算（默认 20s×3=60s 覆盖侦察+抽样；可配）
+	AnalysisMaxLLMCost     int64  // 单分析 LLM 成本预算（micros；默认 = AnalysisLLMBudget×1e6）
+	AnalysisMaxLLMCalls    int    // 单分析 LLM 调用数预算
+	AnalysisSamplePages    int    // 阶段 1 分层抽样上限（默认 12，docs/03 §3.2）
+	AnalysisRenderPages    int    // 阶段 1 渲染采样上限（默认 4）
+	RunnerLeaseSec         int    // runner 认领租约（秒；重启恢复窗口）
+	AnalysisTestAllowlist  string // GUARD_TEST_ALLOWLIST 口径（dev/test 镜像站放行；空 = 不额外放行）
 
 	// OTel（可选；未设 endpoint 时导出器 noop）
 	OTelExporterOTLPEndpoint string
@@ -97,6 +109,15 @@ func Load() (*Env, error) {
 		AnalysisLLMBudget:        getenvFloat("ANALYSIS_LLM_BUDGET_USD", 0.10),
 		CrawlRuntimeBaseURL:      getenv("CRAWL_RUNTIME_BASE_URL", "http://crawl-runtime:8081"),
 		CrawlRuntimeToken:        os.Getenv("CRAWL_RUNTIME_SERVICE_TOKEN"),
+		AnalysisRunnerEnabled:    getenvBool("ANALYSIS_RUNNER_ENABLED", true),
+		AnalysisMaxRequests:      getenvInt("ANALYSIS_MAX_REQUESTS", 30),
+		AnalysisMaxBytes:         int64(getenvInt("ANALYSIS_MAX_BYTES", 10*1024*1024)),
+		AnalysisMaxDurationSec:   getenvInt("ANALYSIS_MAX_DURATION_SEC", 60),
+		AnalysisMaxLLMCalls:      getenvInt("ANALYSIS_MAX_LLM_CALLS", 10),
+		AnalysisSamplePages:      getenvInt("ANALYSIS_SAMPLE_PAGES", 12),
+		AnalysisRenderPages:      getenvInt("ANALYSIS_RENDER_PAGES", 4),
+		RunnerLeaseSec:           getenvInt("RUNNER_LEASE_SEC", 120),
+		AnalysisTestAllowlist:    os.Getenv("ANALYSIS_TEST_ALLOWLIST"),
 		OTelExporterOTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		RateLimitPerMin:          getenvInt("RATE_LIMIT_PER_MIN", 600),
 	}
@@ -172,7 +193,39 @@ func (e *Env) validate() error {
 	if e.LLMMaxRetries < 0 {
 		return fmt.Errorf("LLM_MAX_RETRIES 非法: %d", e.LLMMaxRetries)
 	}
+	if e.AnalysisMaxRequests <= 0 {
+		return fmt.Errorf("ANALYSIS_MAX_REQUESTS 非法: %d", e.AnalysisMaxRequests)
+	}
+	if e.AnalysisMaxBytes <= 0 {
+		return fmt.Errorf("ANALYSIS_MAX_BYTES 非法: %d", e.AnalysisMaxBytes)
+	}
+	if e.AnalysisMaxDurationSec <= 0 {
+		return fmt.Errorf("ANALYSIS_MAX_DURATION_SEC 非法: %d", e.AnalysisMaxDurationSec)
+	}
+	if e.AnalysisMaxLLMCalls < 0 {
+		return fmt.Errorf("ANALYSIS_MAX_LLM_CALLS 非法: %d", e.AnalysisMaxLLMCalls)
+	}
+	if e.AnalysisSamplePages <= 0 {
+		return fmt.Errorf("ANALYSIS_SAMPLE_PAGES 非法: %d", e.AnalysisSamplePages)
+	}
+	if e.AnalysisRenderPages < 0 {
+		return fmt.Errorf("ANALYSIS_RENDER_PAGES 非法: %d", e.AnalysisRenderPages)
+	}
+	if e.RunnerLeaseSec <= 0 {
+		return fmt.Errorf("RUNNER_LEASE_SEC 非法: %d", e.RunnerLeaseSec)
+	}
 	return nil
+}
+
+// AnalysisMaxLLMCostMicros 是单分析 LLM 成本预算（micros）。
+// 显式配置 ANALYSIS_MAX_LLM_COST_MICROS 优先；否则按 ANALYSIS_LLM_BUDGET_USD 换算。
+func (e *Env) AnalysisMaxLLMCostMicros() int64 {
+	if v := os.Getenv("ANALYSIS_MAX_LLM_COST_MICROS"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 {
+			return n
+		}
+	}
+	return int64(e.AnalysisLLMBudget * 1_000_000)
 }
 
 // IsDevOrTest 返回 APP_ENV ∈ {development, test}（种子 Key、测试白名单等仅在此生效）。

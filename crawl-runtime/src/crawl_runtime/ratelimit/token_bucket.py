@@ -33,15 +33,18 @@ end
 local elapsed = (now - ts) / 1000.0
 if elapsed < 0 then elapsed = 0 end
 tokens = math.min(capacity, tokens + elapsed * rate)
+-- 注意：allowed 必须在扣减前判定（tokens 扣减后 0 >= 1 为假，
+-- 会让首次 acquire 也返回 not-allowed——真实 Redis 下曾因此饿死整轮分析）
+local allowed = tokens >= requested
 local wait_ms = 0
-if tokens >= requested then
+if allowed then
   tokens = tokens - requested
 else
   wait_ms = math.ceil((requested - tokens) / rate * 1000)
 end
 redis.call('HSET', key, 'tokens', tokens, 'ts', now)
 redis.call('EXPIRE', key, math.ceil(capacity / rate) + 60)
-return {tokens >= requested and 1 or 0, wait_ms, math.floor(tokens)}
+return {allowed and 1 or 0, wait_ms, math.floor(tokens)}
 """
 
 #: 并发槽 Lua：ZSET 租约（member=token, score=expire_ms）；返回 (acquired, slot_key, ttl_ms)。

@@ -88,12 +88,38 @@ def generate_site(site: dict) -> None:
 
     # 核心与越界页面骨架
     def html_path(rel: str) -> Path:
-        # /blog/ → blog/index.html；/docs/x → docs/x.html（无扩展名时）
+        # 目录式路径（/blog/ → blog/index.html）走 index；叶子页一律加 .html
+        # （/docs/x → docs/x.html；/docs/api/y → docs/api/y.html——含点叶子
+        # 如 "1.0" 也按 .html 处理，与 SimpleHTTPRequestHandler 的
+        # 无扩展名 404 行为对齐）。
         rel = rel.rstrip("/")
         if not rel:
             return root / "index.html"
-        last = rel.rsplit("/", 1)[-1]
-        return root / rel if "." in last else root / (rel + ".html")
+        if rel.endswith("/"):
+            return root / rel / "index.html"
+        return root / (rel + ".html")
+
+    # 站点类型特征（与 crawl-runtime extract/signals.py 语义对齐）：
+    # docs → docusaurus generator meta（ssg）；spa → JS 壳 + __NEXT_DATA__（csr）；
+    # blog → 常规 ssr。生成器据此产出可被框架/渲染信号识别的页面。
+    site_type = site.get("site_type", "")
+    extra_head = ""
+    body_extra = ""
+    core_body = "<p>示例正文：{title}。</p>"
+    if site_type == "docs":
+        extra_head = '<meta name="generator" content="Docusaurus v3.0">'
+    elif site_type == "spa":
+        # JS 壳：noscript 提示 + 正文占比 < 5% → csr/requires_js（与
+        # signals.py 的 JS 壳判定对齐）。SPA 站正文为空、导航链接无文本，
+        # 文本占比落在阈值内（真实 SPA 首页即此类 JS 壳）。
+        extra_head = (
+            '<script id="__NEXT_DATA__" type="application/json">'
+            '{"props":{"page":"/"}}'
+            "</script>\n"
+            '<script src="/assets/app.js" defer></script>'
+        )
+        body_extra = "<noscript>JS</noscript>"
+        core_body = ""
 
     for u in site["urls"]["core"]:
         rel = u.lstrip("/").split("?")[0]
@@ -105,8 +131,9 @@ def generate_site(site: dict) -> None:
         path.write_text(
             page(
                 title,
-                f"<p>示例正文：{title}。</p>",
+                core_body.format(title=title) + body_extra,
                 nav=f'<a href="/">Home</a> / <a href="{u}">{title}</a>',
+                extra_head=extra_head,
             ),
             encoding="utf-8",
         )
@@ -119,7 +146,29 @@ def generate_site(site: dict) -> None:
         path = html_path(rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         title = rel.rsplit("/", 1)[-1].replace("-", " ").title() or "Page"
-        path.write_text(page(title, "<p>越界示例页。</p>"), encoding="utf-8")
+        oos_body = "<p>越界示例页。</p>" if site_type != "spa" else ""
+        path.write_text(
+            page(title, oos_body + body_extra, extra_head=extra_head),
+            encoding="utf-8",
+        )
+
+    # 首页（index.html）：manifest 未声明 "/"，但侦察/抽样以首页为入口；
+    # 链接全部 core + out_of_scope（首页即站点地图的 HTML 版）。
+    home_links = "\n".join(
+        f'<a href="{u}">{"" if site_type == "spa" else u.strip("/").rsplit("/", 1)[-1].replace("-", " ").title()}</a>'
+        for u in site["urls"]["core"] + site["urls"]["out_of_scope"]
+        if u.startswith("/") and u.strip("/")
+    )
+    home_body = "" if site_type == "spa" else "<p>镜像站首页：{name}。</p>"
+    (root / "index.html").write_text(
+        page(
+            site["name"],
+            home_body.format(name=site["name"]) + body_extra,
+            nav=home_links,
+            extra_head=extra_head,
+        ),
+        encoding="utf-8",
+    )
 
 
 def validate(manifest: dict) -> list[str]:

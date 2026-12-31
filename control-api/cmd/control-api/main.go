@@ -19,6 +19,7 @@ import (
 	"github.com/elianshi/CrawlerService/control-api/internal/analysis"
 	"github.com/elianshi/CrawlerService/control-api/internal/gateway"
 	"github.com/elianshi/CrawlerService/control-api/internal/guard"
+	"github.com/elianshi/CrawlerService/control-api/internal/llm"
 	"github.com/elianshi/CrawlerService/control-api/internal/objstore"
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
 	"github.com/elianshi/CrawlerService/control-api/internal/queue"
@@ -175,6 +176,23 @@ func serve(args []string) error {
 		RenderPages:     env.AnalysisRenderPages,
 		LeaseSec:        env.RunnerLeaseSec,
 	}).WithLogger(logger)
+
+	// T-P1-17：LLM 阶段（LLM_PROVIDER=mock 无网可用；direct/openai 走 OpenAI 兼容端点）。
+	// StructuredOK 待真实端点冒烟（response_format json_schema，R-003）后打开。
+	provider, err := newLLMProvider(env)
+	if err != nil {
+		return err
+	}
+	llmStage, err := analysis.NewLLMStage(analysis.LLMStageConfig{
+		Provider:     provider,
+		StructuredOK: env.LLMProvider != "mock",
+		MaxTokens:    env.LLMMaxTokens,
+		ModelForTier: env.LLMModelForTier,
+	}, nil, llm.DefaultPricing(), logger)
+	if err != nil {
+		return fmt.Errorf("llm stage: %w", err)
+	}
+	orchestrator = orchestrator.WithLLM(llmStage)
 	if env.AnalysisRunnerEnabled {
 		go orchestrator.Run(ctx, 2*time.Second)
 		logger.Info("analysis.runner.started")
@@ -211,6 +229,24 @@ func serve(args []string) error {
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
+	}
+}
+
+// newLLMProvider 按 LLM_PROVIDER 构造 provider：
+// mock → fixtures（CI/本地无网）；direct|openai → OpenAI 兼容端点。
+func newLLMProvider(env *platform.Env) (llm.Provider, error) {
+	switch env.LLMProvider {
+	case "mock":
+		return llm.NewMockProvider(nil), nil
+	case "direct", "openai":
+		return llm.NewOpenAI(llm.OpenAIOptions{
+			BaseURL:    env.LLMBaseURL,
+			APIKey:     env.LLMAPIKey,
+			Timeout:    env.LLMTimeout(),
+			MaxRetries: env.LLMMaxRetries,
+		}, nil), nil
+	default:
+		return nil, fmt.Errorf("llm provider: 未知 LLM_PROVIDER %q（mock|direct|openai）", env.LLMProvider)
 	}
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elianshi/CrawlerService/control-api/internal/llm"
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
 )
 
@@ -39,6 +40,8 @@ const (
 	EventAnalysisStarted   = "analysis.started"
 	EventReconCompleted    = "analysis.recon_completed"
 	EventSamplingCompleted = "analysis.sampling_completed"
+	EventProfileCompleted  = "analysis.profile_completed"
+	EventPlanDrafted       = "analysis.plan_drafted"
 	EventAnalysisReady     = "analysis.ready"
 	EventAnalysisFailed    = "analysis.failed"
 
@@ -93,6 +96,10 @@ type Orchestrator struct {
 	runnerID string
 	logger   *slog.Logger
 	nowFunc  func() time.Time
+
+	// llm 是 T-P1-17 LLM 接入层（nil = 跳过 LLM 阶段，P1 骨架测试保持纯确定性）。
+	llm    *LLMStage
+	prices llm.Pricing
 }
 
 // NewOrchestrator 构造编排器。
@@ -106,6 +113,16 @@ func NewOrchestrator(pool Querier, rt *RuntimeClient, events EventsStore, cfg Ru
 		logger:   slog.Default(),
 		nowFunc:  time.Now,
 	}
+}
+
+// WithLLM 注入 LLM 阶段（T-P1-17；nil 保持跳过）。
+func (o *Orchestrator) WithLLM(stage *LLMStage) *Orchestrator {
+	if stage == nil {
+		return o
+	}
+	o.llm = stage
+	o.prices = stage.Pricing()
+	return o
 }
 
 // WithLogger 注入日志器。
@@ -221,6 +238,15 @@ func (o *Orchestrator) process(ctx context.Context, id string) error {
 	}
 	if stop != "" {
 		return o.fail(ctx, row, stop, nil)
+	}
+
+	// ── 阶段 2：LLM（T-P1-17；site_profile → plan_draft → 落库 + 事件）──
+	// 预算耗尽（llm_calls/llm_cost）→ 跳过 LLM 阶段直接 ready（部分产出语义：
+	// 侦察+抽样已完成，画像/计划可后补；预算类 stop 已在阶段 1 处理）。
+	if o.llm != nil {
+		if err := o.llmStage(ctx, row, budget, recon); err != nil {
+			return o.fail(ctx, row, "", err)
+		}
 	}
 
 	// ── 完成：ready（LLM 阶段 T-P1-17/19 在此插入）──

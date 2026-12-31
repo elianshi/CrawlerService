@@ -94,3 +94,64 @@ func TestEnv_LLMTimeout(t *testing.T) {
 	e := &Env{LLMTimeoutSeconds: 30}
 	assert.Equal(t, 30_000_000_000, int(e.LLMTimeout().Seconds()*1e9))
 }
+
+// ── T-P1-17：LLMProvider / 价格表 / LLMModelForTier ─────────────────
+
+func TestLoad_LLMProvider_Defaults(t *testing.T) {
+	withEnv(t, map[string]string{
+		"APP_ENV":                      "development",
+		"CONTROL_DATABASE_URL":         "postgres://x@y/z",
+		"MIGRATION_DATABASE_URL":       "postgres://mig@x/y",
+		"REDIS_URL":                    "redis://x",
+		"S3_ENDPOINT":                  "http://minio:9000",
+		"S3_ACCESS_KEY_ID":             "k",
+		"S3_SECRET_ACCESS_KEY":         "s",
+		"BOOTSTRAP_API_KEY":            "key",
+		"LLM_PRICE_INPUT_PER_MILLION":  "3",
+		"LLM_PRICE_OUTPUT_PER_MILLION": "15",
+	})
+	e, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, "mock", e.LLMProvider)
+	assert.InDelta(t, 3, e.LLMPriceInputPerMillion, 1e-9)
+	assert.InDelta(t, 15, e.LLMPriceOutputPerMillion, 1e-9)
+	assert.NoError(t, e.ValidateForServe())
+}
+
+func TestLoad_LLMProvider_Explicit(t *testing.T) {
+	withEnv(t, map[string]string{
+		"APP_ENV":                "development",
+		"CONTROL_DATABASE_URL":   "postgres://x@y/z",
+		"MIGRATION_DATABASE_URL": "postgres://mig@x/y",
+		"REDIS_URL":              "redis://x",
+		"S3_ENDPOINT":            "http://minio:9000",
+		"S3_ACCESS_KEY_ID":       "k",
+		"S3_SECRET_ACCESS_KEY":   "s",
+		"BOOTSTRAP_API_KEY":      "key",
+		"LLM_PROVIDER":           "direct",
+	})
+	e, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, "direct", e.LLMProvider)
+	assert.NoError(t, e.ValidateForServe())
+}
+
+func TestLoad_LLMProvider_Invalid(t *testing.T) {
+	withEnv(t, map[string]string{"APP_ENV": "development", "LLM_PROVIDER": "azure"})
+	_, err := Load()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "LLM_PROVIDER")
+}
+
+func TestEnv_LLMModelForTier(t *testing.T) {
+	e := &Env{LLMModelSmall: "small-model", LLMModelStrong: "strong-model"}
+	assert.Equal(t, "strong-model", e.LLMModelForTier("strong"))
+	assert.Equal(t, "small-model", e.LLMModelForTier("small"))
+	assert.Equal(t, "small-model", e.LLMModelForTier(""))
+	// R-003：未配置强档时回退小档。
+	e2 := &Env{LLMModelSmall: "small-model"}
+	assert.Equal(t, "small-model", e2.LLMModelForTier("strong"))
+	// 未配置小档时回退强档。
+	e3 := &Env{LLMModelStrong: "strong-model"}
+	assert.Equal(t, "strong-model", e3.LLMModelForTier("small"))
+}

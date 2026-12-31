@@ -112,7 +112,10 @@ jobs:
           uv run ruff format --check .
           uv run mypy src
       - if: steps.guard.outputs.present == 'yes'
-        # pytest 入口在仓库根（tests/python/ 统一布局）
+        # pytest 入口在仓库根（tests/python/ 统一布局，qa 裁决）。
+        # 回归基线（2026-12-31）：crawl-runtime 224 passed / 6 skipped（~37s）；
+        # 6 skip = G24–G28/G30 依赖 HTTP 行为，由 test_fetch_http 验证。
+        # 基线变化须同步更新 qa/p1-test-plan.md 与本注释。
         run: uv run --project ${{ matrix.service }} pytest -q
 
   web:

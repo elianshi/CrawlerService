@@ -28,6 +28,8 @@ Step 'python (crawl-runtime)' {
         uv run ruff check .; uv run ruff format --check .; uv run mypy src
         Pop-Location
         # pytest 入口在仓库根（tests/python/ 统一布局，qa 裁决）
+        # 回归基线（2026-12-31）：224 passed / 6 skipped（~37s）；
+        # 6 skip = G24–G28/G30 依赖 HTTP 行为，由 test_fetch_http 验证。
         uv run --project crawl-runtime pytest -q
     }
 }

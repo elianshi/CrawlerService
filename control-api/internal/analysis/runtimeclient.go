@@ -183,7 +183,8 @@ func (c *RuntimeClient) post(ctx context.Context, path string, body any, out any
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusOK {
-		return json.NewDecoder(resp.Body).Decode(out)
+		// body_markdown 可达 MiB 级：限读兜底，避免超大响应无上限读入内存。
+		return json.NewDecoder(io.LimitReader(resp.Body, maxFetchBodyBytes)).Decode(out)
 	}
 	// 错误信封：{"error":{...}} 或 FastAPI {"detail":{"error":{...}}}
 	var rej struct {

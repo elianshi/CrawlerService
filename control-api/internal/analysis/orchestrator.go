@@ -812,9 +812,8 @@ func extractHomeLinks(html, origin string) []string {
 		if !strings.HasPrefix(href, "/") && !strings.HasPrefix(href, origin) {
 			continue
 		}
-		if strings.HasPrefix(href, origin) {
-			href = strings.TrimPrefix(href, origin)
-		}
+		// 上面已保证 href 以 "/" 或 origin 开头；TrimPrefix 对 "/" 开头是 no-op。
+		href = strings.TrimPrefix(href, origin)
 		if href == "" || href == "/" {
 			continue
 		}

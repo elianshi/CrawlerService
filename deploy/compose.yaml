@@ -66,7 +66,7 @@ services:
     logging: *logging
 
   minio-init:
-    image: ${MC_IMAGE:?pin an available mc image in deploy/compose/.env}
+    image: ${MINIO_IMAGE:?pin an available minio image in deploy/compose/.env}
     depends_on:
       minio:
         condition: service_healthy

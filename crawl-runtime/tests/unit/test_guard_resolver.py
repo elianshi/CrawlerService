@@ -81,9 +81,9 @@ def test_resolver_negative_cache() -> None:
     resolver = GuardResolver(resolver_fn=_always_empty, cache_ttl_s=300, negative_ttl_s=300)
     with pytest.raises(GuardError):
         resolver.resolve("empty.example.com")
-    # 失败结果被缓存：TTL 内再次 resolve 不再调 resolver_fn
-    with pytest.raises(GuardError):
-        resolver.resolve("empty.example.com")
+    # 失败结果被缓存：TTL 内再次 resolve 命中负缓存（不再调 resolver_fn）
+    res = resolver.resolve("empty.example.com")
+    assert res.cached is True
     assert resolver.resolve_calls == 1
 
 

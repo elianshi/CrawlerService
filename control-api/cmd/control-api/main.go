@@ -212,7 +212,10 @@ func serve(args []string) error {
 		return fmt.Errorf("validator schema: %w", verr)
 	}
 	dryRunSvc := dryrun.NewService(pool, runtimeClient, nil, guardClient, sv, logger).
-		WithPrices(llm.DefaultPricing())
+		WithPrices(llm.DefaultPricing()).
+		// T-P1-24：干跑失败自动修订 ≤2 轮（plan_repair；与 LLM 阶段同
+		// provider/registry/pricing——StructuredOK 同口径）。
+		WithRepair(provider, nil, env.LLMProvider != "mock", 0.1, env.LLMMaxTokens, env.LLMModelForTier)
 
 	router := gateway.NewRouter(gateway.Dependencies{
 		Logger:      logger,

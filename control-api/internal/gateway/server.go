@@ -27,6 +27,7 @@ type Dependencies struct {
 	Readiness   ReadinessChecker
 	RatePerMin  int
 	Analyses    AnalysisService // T-P1-12；nil 时 /v1/analyses 返回 501
+	Plans       PlanService     // T-P1-20；nil 时 /v1/plans/{id} 返回 501
 }
 
 // ReadinessChecker 聚合依赖就绪状态（/readyz）。
@@ -65,6 +66,11 @@ func NewRouter(deps Dependencies) *chi.Mux {
 		})
 		v1.Route("/plans", func(p chi.Router) {
 			// GET/PATCH /v1/plans/{id}（T-P1-20/26）；dry-run/approve/reject/revisions（T-P1-23/24/27）
+			if deps.Plans != nil {
+				p.Get("/{plan_id}", handleGetPlan(deps.Plans))
+			} else {
+				p.Get("/{plan_id}", notImplemented)
+			}
 		})
 	})
 	// /mcp/control（T-P1-29）

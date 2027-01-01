@@ -89,4 +89,7 @@ build: ## 各服务构建
 gen-env: ## 从 .env.example 生成 deploy/compose/.env（随机密码占位，LLM_API_KEY 由主人手填）
 	@[ -f $(ENV_FILE) ] || (cp deploy/compose/.env.example $(ENV_FILE) && echo "created $(ENV_FILE) — fill LLM_API_KEY & models manually")
 
-.PHONY: up down down-v logs ps health validate migrate migrate-down migrate-version backup-db ci ai-surface lint test build gen-env llm-check
+gen-contracts: ## contracts → Go 生成物（oapi-codegen；CI contracts-drift 用 git diff --exit-code）
+	cd control-api && python scripts/gen-contracts.py && git diff --exit-code -- api/
+
+.PHONY: up down down-v logs ps health validate migrate migrate-down migrate-version backup-db ci ai-surface lint test build gen-env llm-check gen-contracts

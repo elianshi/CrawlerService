@@ -197,6 +197,54 @@ func TestLLMStage_BudgetSkip(t *testing.T) {
 }
 
 // 修复重试耗尽 → invalid 状态落库、不落 profile/plan、不阻塞 ready。
+// plan_draft 端点错误（超时/连接失败）→ 记 error 行 + ready 不阻塞（部分产出
+// 语义：site_profile 已完成，plan 可后补）。
+func TestLLMStage_PlanDraftErrorDoesNotFail(t *testing.T) {
+	o, rt, fp, _ := newOrchTest(t)
+	origin := "http://mirror.local"
+	rt.routes[origin+"/"] = okFetch(`<html><body><a href="/docs/a">a</a></body></html>`, origin+"/", "success", 50)
+	rt.routes[origin+"/robots.txt"] = okFetch("User-agent: *\n", origin+"/robots.txt", "success", 20)
+	rt.routes[origin+"/docs/a"] = okFetch("<html><body>content</body></html>", origin+"/docs/a", "success", 40)
+
+	// plan_draft 调用即超时（endpointErr 按 task 回放）。
+	provider := llm.NewMockProvider(nil)
+	provider.EndpointErr = map[string]error{
+		llm.TaskPlanDraft: &llm.APIError{Code: "timeout", Message: "context deadline exceeded"},
+	}
+	stage, err := NewLLMStage(LLMStageConfig{Provider: provider, ModelForTier: func(string) string { return "m" }},
+		nil, llm.Pricing{}, nil)
+	require.NoError(t, err)
+	o = o.WithLLM(stage)
+
+	fp.row = &rowSeq{rows: []pgx.Row{
+		&row6{vals: []any{"an_x", "t1", "http://mirror.local", nil, nil, time.Now()}},
+		&errRow{err: pgx.ErrNoRows},
+	}}
+	fp.rows = &emptyRows{}
+	require.NoError(t, o.process(context.Background(), "an_x"))
+
+	var profileInserts, planInserts, errInv int
+	var ready bool
+	for _, r := range fp.execRecords() {
+		switch {
+		case strings.Contains(r.sql, "INSERT INTO control.llm_invocations"):
+			if strings.Contains(r.args[15].(string), "timeout") {
+				errInv++
+			}
+		case strings.Contains(r.sql, "INSERT INTO control.site_profiles"):
+			profileInserts++
+		case strings.Contains(r.sql, "INSERT INTO control.crawl_plans"):
+			planInserts++
+		case strings.Contains(r.sql, "status = 'ready'"):
+			ready = true
+		}
+	}
+	assert.Equal(t, 1, profileInserts, "site_profile 应正常落库")
+	assert.Equal(t, 0, planInserts, "plan_draft 超时 → 不落 crawl_plans")
+	assert.Equal(t, 1, errInv, "plan_draft 应记 error 行")
+	assert.True(t, ready, "plan_draft 错误不阻塞 ready")
+}
+
 func TestLLMStage_InvalidOutput(t *testing.T) {
 	o, rt, fp, _ := newOrchTest(t)
 	origin := "http://mirror.local"
@@ -386,4 +434,141 @@ func TestWithLLM(t *testing.T) {
 func TestEnvModelForTier_Wired(t *testing.T) {
 	env := &platform.Env{LLMModelStrong: "strong-m", LLMModelSmall: "small-m"}
 	assert.Equal(t, "strong-m", env.LLMModelForTier(llm.TierStrong))
+}
+
+// ── T-P1-19：证据引用校验 + 无证据项兜底 ─────────────────────────────
+
+func TestValidateProfileRefs(t *testing.T) {
+	// 命中
+	v := map[string]any{
+		"evidence": []any{map[string]any{"id": "ev_1"}},
+		"sections": []any{map[string]any{"evidence_ids": []any{"ev_1"}}},
+	}
+	assert.NoError(t, validateProfileRefs(v))
+
+	// 未命中
+	v2 := map[string]any{
+		"evidence": []any{map[string]any{"id": "ev_1"}},
+		"sections": []any{map[string]any{"evidence_ids": []any{"ev_missing"}}},
+	}
+	err := validateProfileRefs(v2)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ev_missing")
+
+	// 空引用
+	v3 := map[string]any{
+		"evidence": []any{map[string]any{"id": "ev_1"}},
+		"sections": []any{map[string]any{"evidence_ids": []any{}}},
+	}
+	err = validateProfileRefs(v3)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "为空")
+
+	// 非对象 → 放行（Schema 拦）
+	assert.NoError(t, validateProfileRefs([]any{1, 2}))
+}
+
+// 集成：site_profile 修复重试通道（ValidateExtra 失败 → invalid）。
+func TestLLMStage_ProfileRefsInvalid(t *testing.T) {
+	provider := llm.NewMockProvider(map[string]string{
+		llm.TaskSiteProfile: `{"analysis_id":"an_x","site_type":"docs","languages":["en"],` +
+			`"signals":{"robots_present":true,"sitemap_urls_count":0,"llms_txt_present":false,"framework":"docusaurus","rendering":"ssg","requires_js":false},` +
+			`"sections":[{"name":"docs","url_patterns":["/docs/"],"value":"high","evidence_ids":["ev_missing"]}],` +
+			`"evidence":[{"id":"ev_1","claim":"c","observed":"o","method":"html"}],` +
+			`"risks":[],"unknowns":[],"hypothesis_only":true}`,
+		llm.TaskPlanDraft: defaultPlanFixture(),
+	})
+	o, rt, fp, _ := newOrchTest(t)
+	origin := "http://mirror.local"
+	rt.routes[origin+"/"] = okFetch(`<html><body><a href="/docs/a">a</a></body></html>`, origin+"/", "success", 50)
+	rt.routes[origin+"/robots.txt"] = okFetch("User-agent: *\n", origin+"/robots.txt", "success", 20)
+	rt.routes[origin+"/docs/a"] = okFetch("<html><body>content</body></html>", origin+"/docs/a", "success", 40)
+	stage, err := NewLLMStage(LLMStageConfig{Provider: provider, ModelForTier: func(string) string { return "m" }},
+		nil, llm.Pricing{}, nil)
+	require.NoError(t, err)
+	o = o.WithLLM(stage)
+	fp.row = &rowSeq{rows: []pgx.Row{
+		&row6{vals: []any{"an_x", "t1", "http://mirror.local", nil, nil, time.Now()}},
+		&errRow{err: pgx.ErrNoRows},
+	}}
+	fp.rows = &emptyRows{}
+	require.NoError(t, o.process(context.Background(), "an_x"))
+
+	var invalidCount, profileInserts int
+	for _, r := range fp.execRecords() {
+		if strings.Contains(r.sql, "INSERT INTO control.llm_invocations") {
+			require.Len(t, r.args, 17)
+			if r.args[14] == llm.StatusInvalid {
+				invalidCount++
+			}
+		}
+		if strings.Contains(r.sql, "INSERT INTO control.site_profiles") {
+			profileInserts++
+		}
+	}
+	assert.Equal(t, 1, invalidCount, "引用校验失败耗尽应记 invalid")
+	assert.Equal(t, 0, profileInserts, "invalid → 不落 site_profiles")
+}
+
+func TestWithUnknownsFallback(t *testing.T) {
+	raw := json.RawMessage(`{"evidence":[{"claim":"c","observed":"o","method":"html"}],"risks":[],"unknowns":[]}`)
+	out := withUnknownsFallback(raw)
+	var v map[string]any
+	require.NoError(t, json.Unmarshal(out, &v))
+
+	// evidence 无 id → 回填确定性 id
+	evs := v["evidence"].([]any)
+	ev0 := evs[0].(map[string]any)
+	id, ok := ev0["id"].(string)
+	require.True(t, ok, "evidence 应回填 id")
+	assert.Regexp(t, `^ev_[0-9a-f]{8}$`, id)
+
+	// 空 risks → risks 兜底一条（code=other/severity=low 合法枚举）+ unknowns 兜底
+	risks := v["risks"].([]any)
+	assert.Len(t, risks, 1, "空 risks → risks 兜底一条")
+	r0 := risks[0].(map[string]any)
+	assert.Equal(t, "other", r0["code"])
+	assert.Equal(t, "low", r0["severity"])
+	unk := v["unknowns"].([]any)
+	assert.Len(t, unk, 1, "空 risks → unknowns 兜底一条")
+	q := unk[0].(map[string]any)["question"].(string)
+	assert.Contains(t, q, "兜底")
+
+	// 确定性：同输入同输出
+	out2 := withUnknownsFallback(raw)
+	assert.Equal(t, string(out), string(out2), "兜底 id 确定性（sha256 前缀）")
+
+	// 已有 risks → 不兜底
+	raw2 := json.RawMessage(`{"evidence":[{"id":"ev_1","claim":"c","observed":"o","method":"html"}],"risks":[{"code":"other","severity":"low","description":"d"}],"unknowns":[]}`)
+	out2v := withUnknownsFallback(raw2)
+	var v2 map[string]any
+	require.NoError(t, json.Unmarshal(out2v, &v2))
+	assert.Len(t, v2["unknowns"], 0)
+}
+
+func TestSha256Short(t *testing.T) {
+	a := sha256Short("abc")
+	b := sha256Short("abc")
+	assert.Equal(t, a, b)
+	assert.Len(t, a, 8)
+	assert.NotEqual(t, a, sha256Short("abd"))
+}
+
+// defaultPlanFixture 是合法 plan_draft 输出（含 evidence/risks/unknowns 全空数组）。
+func defaultPlanFixture() string {
+	return `{
+  "plan_schema_version": "1.0",
+  "scope": {"seeds":["http://m/"],"allowed_hosts":["m"],"include_patterns":[{"pattern":"/d/","reason":"r"}],"exclude_patterns":[],"url_templates":[],"max_depth":2,"max_pages":10,"max_bytes":1048576,"content_types":["text/html"],"languages":["en"],"respect_robots":true,"include_attachments":false},
+  "strategy": {"default_fetch":{"mode":"http","browser_fallback":false},"per_host":{"concurrency":1,"delay_ms":100,"max_rps":1},"timeouts":{"connect_ms":1000,"read_ms":1000,"total_ms":1000},"retries":{"max_attempts":1,"backoff_base_ms":100,"max_backoff_ms":100,"retry_statuses":[429],"respect_retry_after":true},"pagination":{"enabled":false,"patterns":[]},"extraction":{"default_engine":"trafilatura","llm_fallback":{"enabled":false,"max_page_ratio":0.1,"max_cost_ratio":0.1}},"dedup":{"near_dup_threshold":0.8,"simhash_bits":64},"change_detection":{"etag":true,"last_modified":true,"content_hash":true,"sitemap_lastmod":true}},
+  "page_archetypes": [{"id":"doc_page","name":"文档页","match":{"url_patterns":["/d/"]},"sample_urls":["http://m/d/a"],"fetch":{"mode":"http","browser_fallback":false},"extract":{"engine":"trafilatura","selectors":{"content":null,"title":null,"breadcrumbs":null,"date":null,"author":null},"remove_selectors":[]},"expected_yield":{"min_chars":200,"quality_floor":0.6},"priority_weight":1,"confidence":0.9}],
+  "knowledge": {"document_grouping":"page","chunking":{"strategy":"structure","max_tokens":500,"overlap_tokens":50,"parent_child":false,"keep_tables_whole":true,"keep_code_whole":true},"contextualization":{"enabled":false,"mode":"template","max_prefix_tokens":100},"enrichment":{"summary":false,"keywords":false,"qa":false,"entities":false}},
+  "budget": {"max_pages":10,"max_bytes":1048576,"max_duration_sec":60,"max_llm_cost_micros":100000,"max_llm_calls":5},
+  "stopping": {"rules":[],"saturation":{"metric":"novelty","window_pages":10,"threshold":0.05,"min_pages":5}},
+  "recrawl": {"enabled":false,"default_interval_hours":168,"min_interval_hours":24,"max_interval_hours":720,"change_signals":["etag"],"max_pages_per_round_ratio":0.2},
+  "rationale": "r",
+  "confidence": 0.9,
+  "evidence": [],
+  "risks": [],
+  "unknowns": []
+}`
 }

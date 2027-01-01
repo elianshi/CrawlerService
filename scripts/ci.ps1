@@ -11,6 +11,15 @@ function Step($name, $script) {
 
 Step 'ai-surface' { python scripts/check-ai-surface.py }
 
+Step 'contracts-drift' {
+    if (Test-Path control-api/scripts/gen-contracts.py) {
+        Push-Location control-api
+        python scripts/gen-contracts.py
+        git diff --exit-code -- api/
+        Pop-Location
+    }
+}
+
 Step 'go (control-api)' {
     if (Test-Path control-api/go.mod) {
         Push-Location control-api

@@ -179,6 +179,10 @@ type StructuredRequest struct {
 	// RepairPrompt 可选：plan_repair 渲染（校验失败时以错误列表+原输出修复）。
 	// 为 nil 时用同 Provider 重发原 prompt（Schema 错误信息附于数据区后）。
 	RepairPrompt func(prior string, schemaErr string) string
+	// ValidateExtra 可选：Schema 校验通过后的额外校验（T-P1-19 证据引用等）。
+	// 返回错误时并入修复重试通道（≤maxSchemaRetries 次），错误消息进入
+	// RepairPrompt 回调的 schemaErr 参数。
+	ValidateExtra func(v any) error
 }
 
 // StructuredResult 是一次结构化输出结果。
@@ -249,7 +253,11 @@ func Structured(ctx context.Context, req StructuredRequest) (*StructuredResult, 
 			result.SchemaErr = err.Error()
 			return result, nil
 		}
-		if verr := sch.Validate(v); verr != nil {
+		verr := sch.Validate(v)
+		if verr == nil && req.ValidateExtra != nil {
+			verr = req.ValidateExtra(v)
+		}
+		if verr != nil {
 			prior = string(raw)
 			result.Usage = resp.Usage
 			if attempt <= maxSchemaRetries {

@@ -54,7 +54,9 @@ type Env struct {
 	LLMTimeoutSeconds int
 	LLMMaxRetries     int
 	AnalysisLLMBudget float64
-	// LLMMaxTokens 单次调用输出 token 上限（LLM_MAX_TOKENS；默认 4096；0 = 不限）。
+	// LLMMaxTokens 单次调用输出 token 上限（LLM_MAX_TOKENS；默认 8192；0 = 不限）。
+	// vLLM 系端点 reasoning 占输出 token 大头（qwen4-35b-a3b 实测 reasoning≈内容 3 倍），
+	// 4096 常截断 plan_draft；8192 实测足够（冒烟 2027-01-01）。
 	LLMMaxTokens int
 	// LLMProvider 选择实现：mock（fixtures，CI/本地无网）| direct|openai（OpenAI 兼容端点）。
 	// 默认 mock——R-003 定稿前不依赖外部端点；compose/部署显式 LLM_PROVIDER=direct。
@@ -115,7 +117,7 @@ func Load() (*Env, error) {
 		LLMModelStrong:           os.Getenv("LLM_MODEL_STRONG"),
 		LLMTimeoutSeconds:        getenvInt("LLM_TIMEOUT_SECONDS", 60),
 		LLMMaxRetries:            getenvInt("LLM_MAX_RETRIES", 2),
-		LLMMaxTokens:             getenvInt("LLM_MAX_TOKENS", 4096),
+		LLMMaxTokens:             getenvInt("LLM_MAX_TOKENS", 8192),
 		AnalysisLLMBudget:        getenvFloat("ANALYSIS_LLM_BUDGET_USD", 0.10),
 		LLMProvider:              getenv("LLM_PROVIDER", "mock"),
 		LLMPriceInputPerMillion:  getenvFloat("LLM_PRICE_INPUT_PER_MILLION", 0.0),

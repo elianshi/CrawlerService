@@ -1,0 +1,742 @@
+[
+  {
+    "site": "S2-mirror-blog",
+    "url": "http://mirror-blog.local:8083/post/2026/crawler-design",
+    "real": false,
+    "analysis_id": "an_01MB907922R364JPYMAF6P1K49",
+    "plan_id": "pl_01MB907S51QSM0NDZDN95MHG52",
+    "dry_run_submitted": "running",
+    "version": 2,
+    "plan_status": "validated",
+    "dry_run_status": "passed",
+    "checks": {
+      "schema": "passed",
+      "scope_sanity": "passed",
+      "regex_safety": "passed",
+      "fetch_mode": "passed",
+      "yield_threshold": "passed",
+      "budget_consistency": "passed",
+      "compliance": "passed"
+    },
+    "estimated_pages": 11,
+    "estimated_duration_sec": 11,
+    "estimated_llm_cost_micros": 11000,
+    "sample_yield_n": 12,
+    "plan_json": {
+      "plan_id": "pl_01MB907WM43JAG07XTBCKQZVET",
+      "analysis_id": "an_01MB907922R364JPYMAF6P1K49",
+      "version": 2,
+      "status": "validated",
+      "source": "dry_run_fix",
+      "supersedes": 1,
+      "created_by": "system",
+      "approved_by": null,
+      "approved_at": null,
+      "frozen_at": null,
+      "created_at": "2027-01-01T16:10:03.78072Z",
+      "plan": {
+        "risks": [],
+        "scope": {
+          "seeds": [
+            "http://mirror-blog.local:8083/"
+          ],
+          "languages": [
+            "en"
+          ],
+          "max_bytes": 10485760,
+          "max_depth": 2,
+          "max_pages": 20,
+          "allowed_hosts": [
+            "mirror-blog.local"
+          ],
+          "content_types": [
+            "text/html"
+          ],
+          "url_templates": [
+            {
+              "template": "/post/{slug}",
+              "confidence": 0.9,
+              "sample_urls": [
+                "http://mirror-blog.local:8083/post/2026/frontier-priority"
+              ],
+              "archetype_id": "doc_page",
+              "estimated_count": 4
+            }
+          ],
+          "respect_robots": true,
+          "exclude_patterns": [],
+          "include_patterns": [
+            {
+              "reason": "博客正文",
+              "pattern": "^http://mirror-blog.local:8083/"
+            }
+          ],
+          "include_attachments": false
+        },
+        "budget": {
+          "max_bytes": 10485760,
+          "max_pages": 20,
+          "max_llm_calls": 10,
+          "max_duration_sec": 300,
+          "max_llm_cost_micros": 100000
+        },
+        "source": "dry_run_fix",
+        "status": "draft",
+        "recrawl": {
+          "enabled": true,
+          "change_signals": [
+            "etag",
+            "last_modified"
+          ],
+          "max_interval_hours": 720,
+          "min_interval_hours": 24,
+          "default_interval_hours": 168,
+          "max_pages_per_round_ratio": 0.2
+        },
+        "version": 2,
+        "evidence": [
+          {
+            "claim": "robots 允许 /docs/",
+            "method": "robots",
+            "observed": "Allow: /docs/"
+          }
+        ],
+        "stopping": {
+          "rules": [
+            {
+              "op": "gt",
+              "action": "pause_replan",
+              "metric": "empty_content_rate",
+              "threshold": 0.3,
+              "min_samples": 5
+            }
+          ],
+          "saturation": {
+            "metric": "novelty",
+            "min_pages": 10,
+            "threshold": 0.05,
+            "window_pages": 20
+          }
+        },
+        "strategy": {
+          "dedup": {
+            "simhash_bits": 64,
+            "near_dup_threshold": 0.8
+          },
+          "retries": {
+            "max_attempts": 3,
+            "max_backoff_ms": 8000,
+            "retry_statuses": [
+              429,
+              500,
+              502,
+              503,
+              504
+            ],
+            "backoff_base_ms": 500,
+            "respect_retry_after": true
+          },
+          "per_host": {
+            "max_rps": 1,
+            "delay_ms": 1000,
+            "concurrency": 2
+          },
+          "timeouts": {
+            "read_ms": 15000,
+            "total_ms": 30000,
+            "connect_ms": 5000
+          },
+          "extraction": {
+            "llm_fallback": {
+              "enabled": true,
+              "max_cost_ratio": 0.2,
+              "max_page_ratio": 0.1
+            },
+            "default_engine": "trafilatura"
+          },
+          "pagination": {
+            "enabled": false,
+            "patterns": []
+          },
+          "default_fetch": {
+            "mode": "http",
+            "browser_fallback": false
+          },
+          "change_detection": {
+            "etag": true,
+            "content_hash": true,
+            "last_modified": true,
+            "sitemap_lastmod": true
+          }
+        },
+        "unknowns": [],
+        "knowledge": {
+          "chunking": {
+            "strategy": "structure",
+            "max_tokens": 500,
+            "parent_child": true,
+            "overlap_tokens": 50,
+            "keep_code_whole": true,
+            "keep_tables_whole": true
+          },
+          "enrichment": {
+            "qa": true,
+            "summary": true,
+            "entities": true,
+            "keywords": true
+          },
+          "contextualization": {
+            "mode": "template",
+            "enabled": true,
+            "max_prefix_tokens": 100
+          },
+          "document_grouping": "page"
+        },
+        "rationale": "docs 站点：http 抓取 + trafilatura 抽取（修复版；T-P1-24 blog 冒烟：include_patterns 匹配样本 URL）",
+        "confidence": 0.85,
+        "supersedes": 1,
+        "page_archetypes": [
+          {
+            "id": "doc_page",
+            "name": "文档页",
+            "fetch": {
+              "mode": "http",
+              "browser_fallback": false
+            },
+            "match": {
+              "url_patterns": [
+                "/post/",
+                "/tag/",
+                "/archive/"
+              ]
+            },
+            "extract": {
+              "engine": "trafilatura",
+              "markdown": null,
+              "selectors": {
+                "date": null,
+                "title": null,
+                "author": null,
+                "content": null,
+                "breadcrumbs": null
+              },
+              "remove_selectors": []
+            },
+            "confidence": 0.9,
+            "sample_urls": [
+              "http://mirror-blog.local:8083/post/2026/frontier-priority"
+            ],
+            "expected_yield": {
+              "min_chars": 200,
+              "quality_floor": 0.6
+            },
+            "priority_weight": 1
+          }
+        ],
+        "plan_schema_version": "1.0"
+      },
+      "dry_run": {
+        "status": "passed",
+        "checks": [
+          {
+            "check_id": "schema",
+            "status": "passed",
+            "detail": null
+          },
+          {
+            "check_id": "scope_sanity",
+            "status": "passed",
+            "detail": "allowed_hosts 与入口域可证"
+          },
+          {
+            "check_id": "regex_safety",
+            "status": "passed",
+            "detail": "RE2 线性无灾难性回溯；模式长度 ≤512、量词嵌套 ≤4 在限内"
+          },
+          {
+            "check_id": "fetch_mode",
+            "status": "passed",
+            "detail": null
+          },
+          {
+            "check_id": "yield_threshold",
+            "status": "passed",
+            "detail": "100% 样本达 min_chars(200)"
+          },
+          {
+            "check_id": "budget_consistency",
+            "status": "passed",
+            "detail": null
+          },
+          {
+            "check_id": "compliance",
+            "status": "passed",
+            "detail": null
+          }
+        ],
+        "estimated_pages": 11,
+        "estimated_duration_sec": 11,
+        "estimated_llm_cost_micros": 11000,
+        "sample_yield": [
+          {
+            "url": "http://mirror-blog.local:8083/post/2026/frontier-priority",
+            "markdown_chars": 398,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/post/2026/budget-control",
+            "markdown_chars": 383,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/tag/performance",
+            "markdown_chars": 306,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/tag/releases",
+            "markdown_chars": 300,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/tag/design",
+            "markdown_chars": 296,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/archive/2026",
+            "markdown_chars": 292,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/post/2026/crawler-design",
+            "markdown_chars": 312,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/archive/2025",
+            "markdown_chars": 292,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/login",
+            "markdown_chars": 294,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/feed",
+            "markdown_chars": 292,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/assets/theme.css",
+            "markdown_chars": 302,
+            "quality": 0
+          },
+          {
+            "url": "http://mirror-blog.local:8083/about",
+            "markdown_chars": 294,
+            "quality": 0
+          }
+        ]
+      },
+      "editable_fields": [
+        "scope.max_pages",
+        "scope.exclude_patterns",
+        "scope.include_patterns",
+        "scope.allowed_hosts",
+        "strategy.per_host.delay_ms",
+        "page_archetypes[*].fetch.mode",
+        "knowledge.knowledge_base_id",
+        "knowledge.kb_connection_id",
+        "knowledge.chunking",
+        "budget.max_llm_cost_micros",
+        "recrawl.enabled"
+      ],
+      "revisions": [
+        {
+          "version": 2,
+          "source": "dry_run_fix",
+          "created_at": "2027-01-01T16:10:03.782106Z",
+          "note": "干跑失败自动修订第 1/2 轮（source=dry_run_fix）"
+        }
+      ]
+    },
+    "repaired_plan_id": "pl_01MB907WM43JAG07XTBCKQZVET",
+    "scoring": {
+      "plan_file": "D:\\workspace\\elianshi\\CrawlerService\\qa\\reports\\p1-acceptance\\S2-mirror-blog-plan.json",
+      "annotations": "D:\\workspace\\elianshi\\CrawlerService\\qa\\reports\\p1-acceptance\\S2-mirror-blog-annotations.json",
+      "site_id": "mirror-blog"
+    }
+  },
+  {
+    "site": "S4-vitepress",
+    "url": "https://vitepress.dev",
+    "real": true,
+    "analysis_id": "an_01MB90DCQGN48EGTFC13ZVEC6Y",
+    "plan_id": "pl_01MB90E5D8KMP2FWKVD518PF5J",
+    "dry_run_submitted": "running",
+    "version": 3,
+    "plan_status": "draft",
+    "dry_run_status": "failed",
+    "checks": {
+      "schema": "passed",
+      "scope_sanity": "failed",
+      "regex_safety": "passed",
+      "fetch_mode": "passed",
+      "yield_threshold": "passed",
+      "budget_consistency": "passed",
+      "compliance": "passed"
+    },
+    "estimated_pages": 11,
+    "estimated_duration_sec": 11,
+    "estimated_llm_cost_micros": 11000,
+    "sample_yield_n": 12,
+    "plan_json": {
+      "plan_id": "pl_01MB90E840FPZ07EBX893HQACG",
+      "analysis_id": "an_01MB90DCQGN48EGTFC13ZVEC6Y",
+      "version": 3,
+      "status": "draft",
+      "source": "dry_run_fix",
+      "supersedes": 2,
+      "created_by": "system",
+      "approved_by": null,
+      "approved_at": null,
+      "frozen_at": null,
+      "created_at": "2027-01-01T16:13:32.160692Z",
+      "plan": {
+        "risks": [],
+        "scope": {
+          "seeds": [
+            "http://mirror-blog.local:8083/"
+          ],
+          "languages": [
+            "en"
+          ],
+          "max_bytes": 10485760,
+          "max_depth": 2,
+          "max_pages": 20,
+          "allowed_hosts": [
+            "mirror-blog.local"
+          ],
+          "content_types": [
+            "text/html"
+          ],
+          "url_templates": [
+            {
+              "template": "/post/{slug}",
+              "confidence": 0.9,
+              "sample_urls": [
+                "http://mirror-blog.local:8083/post/2026/frontier-priority"
+              ],
+              "archetype_id": "doc_page",
+              "estimated_count": 4
+            }
+          ],
+          "respect_robots": true,
+          "exclude_patterns": [],
+          "include_patterns": [
+            {
+              "reason": "博客正文",
+              "pattern": "^http://mirror-blog.local:8083/"
+            }
+          ],
+          "include_attachments": false
+        },
+        "budget": {
+          "max_bytes": 10485760,
+          "max_pages": 20,
+          "max_llm_calls": 10,
+          "max_duration_sec": 300,
+          "max_llm_cost_micros": 100000
+        },
+        "source": "dry_run_fix",
+        "status": "draft",
+        "recrawl": {
+          "enabled": true,
+          "change_signals": [
+            "etag",
+            "last_modified"
+          ],
+          "max_interval_hours": 720,
+          "min_interval_hours": 24,
+          "default_interval_hours": 168,
+          "max_pages_per_round_ratio": 0.2
+        },
+        "version": 3,
+        "evidence": [
+          {
+            "claim": "robots 允许 /docs/",
+            "method": "robots",
+            "observed": "Allow: /docs/"
+          }
+        ],
+        "stopping": {
+          "rules": [
+            {
+              "op": "gt",
+              "action": "pause_replan",
+              "metric": "empty_content_rate",
+              "threshold": 0.3,
+              "min_samples": 5
+            }
+          ],
+          "saturation": {
+            "metric": "novelty",
+            "min_pages": 10,
+            "threshold": 0.05,
+            "window_pages": 20
+          }
+        },
+        "strategy": {
+          "dedup": {
+            "simhash_bits": 64,
+            "near_dup_threshold": 0.8
+          },
+          "retries": {
+            "max_attempts": 3,
+            "max_backoff_ms": 8000,
+            "retry_statuses": [
+              429,
+              500,
+              502,
+              503,
+              504
+            ],
+            "backoff_base_ms": 500,
+            "respect_retry_after": true
+          },
+          "per_host": {
+            "max_rps": 1,
+            "delay_ms": 1000,
+            "concurrency": 2
+          },
+          "timeouts": {
+            "read_ms": 15000,
+            "total_ms": 30000,
+            "connect_ms": 5000
+          },
+          "extraction": {
+            "llm_fallback": {
+              "enabled": true,
+              "max_cost_ratio": 0.2,
+              "max_page_ratio": 0.1
+            },
+            "default_engine": "trafilatura"
+          },
+          "pagination": {
+            "enabled": false,
+            "patterns": []
+          },
+          "default_fetch": {
+            "mode": "http",
+            "browser_fallback": false
+          },
+          "change_detection": {
+            "etag": true,
+            "content_hash": true,
+            "last_modified": true,
+            "sitemap_lastmod": true
+          }
+        },
+        "unknowns": [],
+        "knowledge": {
+          "chunking": {
+            "strategy": "structure",
+            "max_tokens": 500,
+            "parent_child": true,
+            "overlap_tokens": 50,
+            "keep_code_whole": true,
+            "keep_tables_whole": true
+          },
+          "enrichment": {
+            "qa": true,
+            "summary": true,
+            "entities": true,
+            "keywords": true
+          },
+          "contextualization": {
+            "mode": "template",
+            "enabled": true,
+            "max_prefix_tokens": 100
+          },
+          "document_grouping": "page"
+        },
+        "rationale": "docs 站点：http 抓取 + trafilatura 抽取（修复版；T-P1-24 blog 冒烟：include_patterns 匹配样本 URL）",
+        "confidence": 0.85,
+        "supersedes": 2,
+        "page_archetypes": [
+          {
+            "id": "doc_page",
+            "name": "文档页",
+            "fetch": {
+              "mode": "http",
+              "browser_fallback": false
+            },
+            "match": {
+              "url_patterns": [
+                "/post/",
+                "/tag/",
+                "/archive/"
+              ]
+            },
+            "extract": {
+              "engine": "trafilatura",
+              "markdown": null,
+              "selectors": {
+                "date": null,
+                "title": null,
+                "author": null,
+                "content": null,
+                "breadcrumbs": null
+              },
+              "remove_selectors": []
+            },
+            "confidence": 0.9,
+            "sample_urls": [
+              "http://mirror-blog.local:8083/post/2026/frontier-priority"
+            ],
+            "expected_yield": {
+              "min_chars": 200,
+              "quality_floor": 0.6
+            },
+            "priority_weight": 1
+          }
+        ],
+        "plan_schema_version": "1.0"
+      },
+      "dry_run": {
+        "status": "failed",
+        "checks": [
+          {
+            "check_id": "schema",
+            "status": "passed",
+            "detail": null
+          },
+          {
+            "check_id": "scope_sanity",
+            "status": "requires_human",
+            "detail": "allowed_hosts 与入口域 vitepress.dev 无可证同域/子域关系"
+          },
+          {
+            "check_id": "scope_sanity",
+            "status": "failed",
+            "detail": "include_patterns 不匹配任何样本 URL"
+          },
+          {
+            "check_id": "regex_safety",
+            "status": "passed",
+            "detail": "RE2 线性无灾难性回溯；模式长度 ≤512、量词嵌套 ≤4 在限内"
+          },
+          {
+            "check_id": "fetch_mode",
+            "status": "passed",
+            "detail": null
+          },
+          {
+            "check_id": "yield_threshold",
+            "status": "passed",
+            "detail": "100% 样本达 min_chars(200)"
+          },
+          {
+            "check_id": "budget_consistency",
+            "status": "passed",
+            "detail": null
+          },
+          {
+            "check_id": "compliance",
+            "status": "passed",
+            "detail": null
+          }
+        ],
+        "estimated_pages": 11,
+        "estimated_duration_sec": 11,
+        "estimated_llm_cost_micros": 11000,
+        "sample_yield": [
+          {
+            "url": "https://vitepress.dev/guide/cms",
+            "markdown_chars": 31242,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/guide/asset-handling",
+            "markdown_chars": 34987,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/guide/custom-theme",
+            "markdown_chars": 69586,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/es/guide/cms",
+            "markdown_chars": 31497,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/es/guide/custom-theme",
+            "markdown_chars": 60888,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/fa/guide/asset-handling",
+            "markdown_chars": 33263,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/fa/guide/cms",
+            "markdown_chars": 31468,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/fa/guide/custom-theme",
+            "markdown_chars": 59975,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/es/guide/asset-handling",
+            "markdown_chars": 33343,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/ja/guide/cms",
+            "markdown_chars": 30625,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/ja/guide/custom-theme",
+            "markdown_chars": 58142,
+            "quality": 0
+          },
+          {
+            "url": "https://vitepress.dev/ja/guide/asset-handling",
+            "markdown_chars": 31531,
+            "quality": 0
+          }
+        ]
+      },
+      "editable_fields": [
+        "scope.max_pages",
+        "scope.exclude_patterns",
+        "scope.include_patterns",
+        "scope.allowed_hosts",
+        "strategy.per_host.delay_ms",
+        "page_archetypes[*].fetch.mode",
+        "knowledge.knowledge_base_id",
+        "knowledge.kb_connection_id",
+        "knowledge.chunking",
+        "budget.max_llm_cost_micros",
+        "recrawl.enabled"
+      ],
+      "revisions": [
+        {
+          "version": 3,
+          "source": "dry_run_fix",
+          "created_at": "2027-01-01T16:13:32.161954Z",
+          "note": "干跑失败自动修订第 2/2 轮（source=dry_run_fix）"
+        }
+      ]
+    },
+    "repaired_plan_id": "pl_01MB90E840FPZ07EBX893HQACG"
+  }
+]

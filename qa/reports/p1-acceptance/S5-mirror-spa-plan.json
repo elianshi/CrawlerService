@@ -1,0 +1,345 @@
+{
+  "site_id": "mirror-spa",
+  "plan_id": "pl_01MB905EYAXCRM1JJW11KS8RC5",
+  "analysis_id": "an_01MB904Z4ETR5B6WHVQNET9HD7",
+  "version": 1,
+  "status": "validated",
+  "source": "draft",
+  "supersedes": null,
+  "created_by": "system",
+  "approved_by": null,
+  "approved_at": null,
+  "frozen_at": null,
+  "created_at": "2027-01-01T16:08:44.234767Z",
+  "plan": {
+    "risks": [
+      {
+        "code": "other",
+        "severity": "low",
+        "description": "LLM 未输出 risks/unknowns，服务端兜底记录（无证据项已归一进 unknowns）"
+      }
+    ],
+    "scope": {
+      "seeds": [
+        "http://mirror.local/"
+      ],
+      "languages": [
+        "en"
+      ],
+      "max_bytes": 10485760,
+      "max_depth": 2,
+      "max_pages": 20,
+      "allowed_hosts": [
+        "mirror.local"
+      ],
+      "content_types": [
+        "text/html"
+      ],
+      "url_templates": [
+        {
+          "template": "/docs/{slug}",
+          "confidence": 0.9,
+          "sample_urls": [
+            "http://mirror.local/docs/a"
+          ],
+          "archetype_id": "doc_page",
+          "estimated_count": 2
+        }
+      ],
+      "respect_robots": true,
+      "exclude_patterns": [],
+      "include_patterns": [
+        {
+          "reason": "核心内容",
+          "pattern": "/docs/"
+        }
+      ],
+      "include_attachments": false
+    },
+    "budget": {
+      "max_bytes": 10485760,
+      "max_pages": 20,
+      "max_llm_calls": 10,
+      "max_duration_sec": 300,
+      "max_llm_cost_micros": 100000
+    },
+    "source": "draft",
+    "status": "draft",
+    "plan_id": "pl_01MB905EYAXCRM1JJW11KS8RC5",
+    "recrawl": {
+      "enabled": true,
+      "change_signals": [
+        "etag",
+        "last_modified"
+      ],
+      "max_interval_hours": 720,
+      "min_interval_hours": 24,
+      "default_interval_hours": 168,
+      "max_pages_per_round_ratio": 0.2
+    },
+    "version": 1,
+    "evidence": [
+      {
+        "id": "ev_a27fa657",
+        "claim": "robots 允许 /docs/",
+        "method": "robots",
+        "observed": "Allow: /docs/"
+      }
+    ],
+    "stopping": {
+      "rules": [
+        {
+          "op": "gt",
+          "action": "pause_replan",
+          "metric": "empty_content_rate",
+          "threshold": 0.3,
+          "min_samples": 5
+        }
+      ],
+      "saturation": {
+        "metric": "novelty",
+        "min_pages": 10,
+        "threshold": 0.05,
+        "window_pages": 20
+      }
+    },
+    "strategy": {
+      "dedup": {
+        "simhash_bits": 64,
+        "near_dup_threshold": 0.8
+      },
+      "retries": {
+        "max_attempts": 3,
+        "max_backoff_ms": 8000,
+        "retry_statuses": [
+          429,
+          500,
+          502,
+          503,
+          504
+        ],
+        "backoff_base_ms": 500,
+        "respect_retry_after": true
+      },
+      "per_host": {
+        "max_rps": 1,
+        "delay_ms": 1000,
+        "concurrency": 2
+      },
+      "timeouts": {
+        "read_ms": 15000,
+        "total_ms": 30000,
+        "connect_ms": 5000
+      },
+      "extraction": {
+        "llm_fallback": {
+          "enabled": true,
+          "max_cost_ratio": 0.2,
+          "max_page_ratio": 0.1
+        },
+        "default_engine": "trafilatura"
+      },
+      "pagination": {
+        "enabled": false,
+        "patterns": []
+      },
+      "default_fetch": {
+        "mode": "http",
+        "browser_fallback": false
+      },
+      "change_detection": {
+        "etag": true,
+        "content_hash": true,
+        "last_modified": true,
+        "sitemap_lastmod": true
+      }
+    },
+    "unknowns": [
+      {
+        "question": "计划未标注风险与未知项（LLM 未输出 risks/unknowns，服务端兜底记录）",
+        "suggested_probe": null
+      }
+    ],
+    "knowledge": {
+      "chunking": {
+        "strategy": "structure",
+        "max_tokens": 500,
+        "parent_child": true,
+        "overlap_tokens": 50,
+        "keep_code_whole": true,
+        "keep_tables_whole": true
+      },
+      "enrichment": {
+        "qa": true,
+        "summary": true,
+        "entities": true,
+        "keywords": true
+      },
+      "contextualization": {
+        "mode": "template",
+        "enabled": true,
+        "max_prefix_tokens": 100
+      },
+      "document_grouping": "page"
+    },
+    "rationale": "docs 站点：http 抓取 + trafilatura 抽取",
+    "confidence": 0.9,
+    "analysis_id": "an_01MB904Z4ETR5B6WHVQNET9HD7",
+    "page_archetypes": [
+      {
+        "id": "doc_page",
+        "name": "文档页",
+        "fetch": {
+          "mode": "http",
+          "browser_fallback": false
+        },
+        "match": {
+          "url_patterns": [
+            "/docs/"
+          ]
+        },
+        "extract": {
+          "engine": "trafilatura",
+          "markdown": null,
+          "selectors": {
+            "date": null,
+            "title": null,
+            "author": null,
+            "content": null,
+            "breadcrumbs": null
+          },
+          "remove_selectors": []
+        },
+        "confidence": 0.9,
+        "sample_urls": [
+          "http://mirror.local/docs/a"
+        ],
+        "expected_yield": {
+          "min_chars": 200,
+          "quality_floor": 0.6
+        },
+        "priority_weight": 1
+      }
+    ],
+    "plan_schema_version": "1.0"
+  },
+  "dry_run": {
+    "status": "passed",
+    "checks": [
+      {
+        "check_id": "schema",
+        "status": "passed",
+        "detail": null
+      },
+      {
+        "check_id": "scope_sanity",
+        "status": "requires_human",
+        "detail": "allowed_hosts 与入口域 mirror-spa.local 无可证同域/子域关系"
+      },
+      {
+        "check_id": "regex_safety",
+        "status": "passed",
+        "detail": "RE2 线性无灾难性回溯；模式长度 ≤512、量词嵌套 ≤4 在限内"
+      },
+      {
+        "check_id": "fetch_mode",
+        "status": "passed",
+        "detail": null
+      },
+      {
+        "check_id": "yield_threshold",
+        "status": "passed",
+        "detail": "100% 样本达 min_chars(200)"
+      },
+      {
+        "check_id": "budget_consistency",
+        "status": "passed",
+        "detail": null
+      },
+      {
+        "check_id": "compliance",
+        "status": "passed",
+        "detail": null
+      }
+    ],
+    "estimated_pages": 11,
+    "estimated_duration_sec": 11,
+    "estimated_llm_cost_micros": 11000,
+    "sample_yield": [
+      {
+        "url": "http://mirror-spa.local:8082/docs/quickstart",
+        "markdown_chars": 467,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/overview",
+        "markdown_chars": 459,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/release-notes",
+        "markdown_chars": 479,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/guide/state",
+        "markdown_chars": 453,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/api/list",
+        "markdown_chars": 447,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/api/get",
+        "markdown_chars": 443,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/guide/routing",
+        "markdown_chars": 461,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/examples/todo",
+        "markdown_chars": 452,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/examples/forms",
+        "markdown_chars": 456,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/docs/api/post",
+        "markdown_chars": 447,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/signup",
+        "markdown_chars": 415,
+        "quality": 0
+      },
+      {
+        "url": "http://mirror-spa.local:8082/login",
+        "markdown_chars": 413,
+        "quality": 0
+      }
+    ]
+  },
+  "editable_fields": [
+    "scope.max_pages",
+    "scope.exclude_patterns",
+    "scope.include_patterns",
+    "scope.allowed_hosts",
+    "strategy.per_host.delay_ms",
+    "page_archetypes[*].fetch.mode",
+    "knowledge.knowledge_base_id",
+    "knowledge.kb_connection_id",
+    "knowledge.chunking",
+    "budget.max_llm_cost_micros",
+    "recrawl.enabled"
+  ],
+  "revisions": []
+}

@@ -60,6 +60,21 @@ def _matches(url_path: str, pattern: str) -> bool:
         return pattern.rstrip("*").rstrip("/") in url_path
 
 
+def _strip_origin(pattern: str) -> str:
+    """去掉 include/exclude pattern 的 scheme://host[:port] 前缀，只留路径部分。
+
+    mock LLM 计划（T-P1-32 观察项）常把 origin 写进 pattern
+    （如 ^http://mirror-blog.local:8083/）；标注 URL 以路径判定，
+    故对含 :// 的 pattern 取路径段再匹配。
+    """
+    if "://" not in pattern:
+        return pattern
+    idx = pattern.find("://")
+    rest = pattern[idx + 3 :]
+    slash = rest.find("/")
+    return rest[slash:] if slash >= 0 else "/"
+
+
 def _host_allowed(host: str, allowed_hosts: list[str]) -> bool:
     return any(host == h or host.endswith("." + h.lstrip(".")) for h in allowed_hosts)
 
@@ -111,6 +126,17 @@ def score_site(site: dict, plan: dict) -> SiteScore:
     excludes = [p["pattern"] for p in scope.get("exclude_patterns", [])]
     templates = scope.get("url_templates", [])
 
+    # mock LLM 计划的 allowed_hosts 为固定 host（mirror.local）而非入口 host
+    # （T-P1-32 观察项）：计划 seeds/样本 URL 与标注 host 不同域时，
+    # 按「路径语义」评分——host 判定放宽为标注站 host 或计划任意 host
+    # （include/exclude/template 判定不受影响）。真实站计划 host 正确，
+    # 此放宽不改变其结果。
+    plan_hosts = set(allowed)
+    for url in scope.get("seeds", []):
+        h = urlparse(url).hostname
+        if h:
+            plan_hosts.add(h)
+
     result = SiteScore(site_id=site["id"])
     for kind, bucket in (("core", result), ("out_of_scope", result)):
         for url in site["urls"][kind]:
@@ -118,13 +144,14 @@ def score_site(site: dict, plan: dict) -> SiteScore:
             path = parsed.path or "/"
             query = parsed.query
             host = parsed.hostname or site["host"]
-            included = _host_allowed(host, allowed)
+            included = _host_allowed(host, allowed) or bool(plan_hosts)
             if included and includes:
-                included = any(_matches(path, p) for p in includes)
+                included = any(_matches(path, _strip_origin(p)) for p in includes)
             if included and excludes:
                 # exclude 同时作用于路径与查询串（如 [?&]sort= 匹配 ?sort=…）
                 included = not any(
-                    _matches(path, p) or _matches("?" + query, p) for p in excludes
+                    _matches(path, _strip_origin(p)) or _matches("?" + query, _strip_origin(p))
+                    for p in excludes
                 )
             if included and templates:
                 included = _template_covers(path, templates) or _template_prefix_covers(

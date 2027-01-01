@@ -15,12 +15,12 @@
     {
       "name": "analyze_site 提交",
       "status": "PASS",
-      "detail": "analysis_id=an_01MB8Y4RPXS193MYWWCMH89RPW"
+      "detail": "analysis_id=an_01MB90NWQXA158CEABA6SX19GG"
     },
     {
       "name": "get_analysis → ready",
       "status": "PASS",
-      "detail": "plan_id=pl_01MB8Y587T03CYCF0AW98W20R8"
+      "detail": "plan_id=pl_01MB90PBYE5E3M9GWAADXS0E2V"
     },
     {
       "name": "dry_run_plan 提交",
@@ -45,7 +45,7 @@
     {
       "name": "edit_plan → 新版本 + requires_dry_run",
       "status": "PASS",
-      "detail": "plan=pl_01MB8Y5D91G90X40Y53EEBPEWR version=2 requires_dry_run=True"
+      "detail": "plan=pl_01MB90PHAA644278RB42NPMENK version=2 requires_dry_run=True"
     },
     {
       "name": "dry_run_plan 提交",

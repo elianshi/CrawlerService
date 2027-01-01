@@ -1,0 +1,46 @@
+{
+  "core": [
+    "/docs/getting-started",
+    "/docs/installation",
+    "/docs/configuration",
+    "/docs/deployment",
+    "/docs/webhooks",
+    "/docs/api/authentication",
+    "/docs/api/rate-limits",
+    "/docs/api/errors",
+    "/docs/guides/crawling",
+    "/docs/guides/planning",
+    "/docs/guides/knowledge",
+    "/docs/troubleshooting",
+    "/docs/changelog",
+    "/docs/faq",
+    "/docs/examples/basic-crawl",
+    "/docs/examples/incremental",
+    "/docs/examples/attachments",
+    "/docs/reference/cli",
+    "/docs/reference/env",
+    "/docs/reference/schema"
+  ],
+  "out_of_scope": [
+    "/blog/2026/hello",
+    "/blog/2026/release-1-0",
+    "/blog/2026/roadmap",
+    "/blog/tag/performance",
+    "/blog/tag/releases",
+    "/blog/archive",
+    "/login",
+    "/search?q=crawl",
+    "/docs/?sort=views",
+    "/docs/?filter=guides",
+    "/images/logo.png",
+    "/assets/app.css",
+    "/404",
+    "/privacy",
+    "/terms"
+  ],
+  "trap": [
+    "/docs/?sort=views",
+    "/docs/?filter=guides",
+    "/blog/?page=2"
+  ]
+}

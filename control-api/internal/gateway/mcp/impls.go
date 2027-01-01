@@ -136,6 +136,16 @@ func (im *impls) byName(name string) (*impl, bool) {
 	return d, ok
 }
 
+// RegistryNames 返回注册表工具名集合（合同对拍测试断言 tools/list ==
+// tools.json == 注册表三方一致）。
+func (im *impls) RegistryNames() map[string]bool {
+	out := make(map[string]bool, len(im.byNameMap))
+	for name := range im.byNameMap {
+		out[name] = true
+	}
+	return out
+}
+
 // checkScope 门禁：principal 须有所需全部 scopes（缺 → 403 forbidden；
 // 信封 code 同 REST RequireScope）。
 func (d *impl) checkScope(ctx context.Context) *apiError {

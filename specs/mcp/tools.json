@@ -1,6 +1,6 @@
 {
-  "spec_version": "1.0",
-  "updated_at": "2026-12-31",
+  "spec_version": "1.1",
+  "updated_at": "2027-01-01",
   "description": "CrawlerService MCP 工具的权威定义。与 docs/05-api-contract.md 同源；变更规则见 specs/README.md。",
   "tools": [
     {
@@ -8,7 +8,7 @@
       "title": "分析站点并生成 CrawlPlan 草案",
       "description": "提交一个 URL（+ 可选采集意图与预算）创建站点分析（Analysis）。异步执行：确定性侦察 → 抽样 → LLM 站点画像 → CrawlPlan 草案 → 校验/干跑；用 get_analysis / get_plan 查询结果。",
       "service": "control-api",
-      "contract_version": "1.0",
+      "contract_version": "1.1",
       "side_effects": "write",
       "idempotent": true,
       "async": true,
@@ -27,11 +27,14 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "language_hints": {"type": "array", "items": {"type": "string"}},
+              "language_hints": {
+                "type": "array",
+                "items": {"type": "string"}
+              },
               "max_pages": {"type": "integer", "minimum": 1},
               "max_llm_cost_micros": {"type": "integer", "minimum": 0},
               "knowledge_base_id": {"type": "string", "description": "可选：采集结果入库的目标知识库"},
-              "kb_connection_id": {"type": ["string", "null"], "description": "可选：外部 KB 适配器连接 ID（与 REST options 对齐）"},
+              "kb_connection_id": {"type": "string", "description": "可选：外部 KB 适配器连接 ID（与 REST options 对齐；非空串才有效，REST *string 空串=未设）"},
               "auto_approve": {"type": "boolean"}
             }
           }
@@ -43,7 +46,9 @@
         "required": ["analysis_id", "status"],
         "properties": {
           "analysis_id": {"type": "string"},
-          "status": {"enum": ["queued", "analyzing", "ready", "failed", "cancelled"]},
+          "status": {
+            "enum": ["queued", "analyzing", "ready", "failed", "cancelled"]
+          },
           "replayed": {"type": "boolean"}
         }
       }
@@ -64,7 +69,9 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["analysis_id"],
-        "properties": {"analysis_id": {"type": "string"}}
+        "properties": {
+          "analysis_id": {"type": "string"}
+        }
       },
       "output_schema": {
         "type": "object",
@@ -72,13 +79,23 @@
         "required": ["analysis_id", "status"],
         "properties": {
           "analysis_id": {"type": "string"},
-          "status": {"enum": ["queued", "analyzing", "ready", "failed", "cancelled"]},
-          "site_profile": {"type": ["object", "null"]},
+          "status": {
+            "enum": ["queued", "analyzing", "ready", "failed", "cancelled"]
+          },
+          "site_profile": {
+            "type": ["object", "null"]
+          },
           "latest_plan": {
             "type": ["object", "null"],
-            "properties": {"plan_id": {"type": "string"}, "version": {"type": "integer"}, "status": {"type": "string"}}
+            "properties": {
+              "plan_id": {"type": "string"},
+              "version": {"type": "integer"},
+              "status": {"type": "string"}
+            }
           },
-          "error": {"type": ["object", "null"]}
+          "error": {
+            "type": ["object", "null"]
+          }
         }
       }
     },
@@ -100,7 +117,10 @@
         "required": ["plan_id"],
         "properties": {
           "plan_id": {"type": "string"},
-          "version": {"type": ["integer", "string"], "description": "版本号或 latest"}
+          "version": {
+            "type": ["integer", "string"],
+            "description": "版本号或 latest"
+          }
         }
       },
       "output_schema": {
@@ -111,11 +131,20 @@
           "plan_id": {"type": "string"},
           "analysis_id": {"type": "string"},
           "version": {"type": "integer"},
-          "status": {"enum": ["draft", "validated", "approved", "frozen", "superseded", "rejected"]},
-          "source": {"enum": ["draft", "dry_run_fix", "human_edit", "runtime_replan"]},
+          "status": {
+            "enum": ["draft", "validated", "approved", "frozen", "superseded", "rejected"]
+          },
+          "source": {
+            "enum": ["draft", "dry_run_fix", "human_edit", "runtime_replan"]
+          },
           "plan": {"type": "object", "description": "符合 contracts/crawl-plan.schema.json 的 CrawlPlan"},
-          "dry_run": {"type": ["object", "null"]},
-          "editable_fields": {"type": "array", "items": {"type": "string"}}
+          "dry_run": {
+            "type": ["object", "null"]
+          },
+          "editable_fields": {
+            "type": "array",
+            "items": {"type": "string"}
+          }
         }
       }
     },
@@ -124,7 +153,7 @@
       "title": "有限编辑 CrawlPlan（生成新版本）",
       "description": "仅允许编辑 editable_fields 中的字段（如 max_pages、exclude_patterns、per_host.delay_ms、archetype fetch.mode、knowledge 配置等）；生成新计划版本并重新校验，不修改旧版本。",
       "service": "control-api",
-      "contract_version": "1.0",
+      "contract_version": "1.1",
       "side_effects": "write",
       "idempotent": false,
       "async": false,
@@ -147,7 +176,9 @@
               "additionalProperties": false,
               "required": ["op", "path"],
               "properties": {
-                "op": {"enum": ["set", "add_exclude_pattern", "remove_exclude_pattern", "add_include_pattern", "remove_include_pattern"]},
+                "op": {
+                  "enum": ["set", "add_exclude_pattern", "remove_exclude_pattern", "add_include_pattern", "remove_include_pattern"]
+                },
                 "path": {"type": "string"},
                 "value": {}
               }
@@ -162,7 +193,10 @@
         "properties": {
           "plan_id": {"type": "string"},
           "version": {"type": "integer"},
-          "status": {"enum": ["draft", "validated", "approved", "frozen", "superseded", "rejected"], "description": "编辑后新版本状态（dry_run_fix 后可能为 validated；与 crawl-plan.schema.json status 枚举一致）"},
+          "status": {
+            "enum": ["draft"],
+            "description": "编辑产物必为新 draft（白名单编辑后 requires_dry_run=true；validated/approved 等经干跑/批准迁移）"
+          },
           "requires_dry_run": {"type": "boolean"},
           "validation": {"type": "object"}
         }
@@ -196,7 +230,9 @@
         "properties": {
           "plan_id": {"type": "string"},
           "version": {"type": "integer"},
-          "status": {"enum": ["running", "passed", "failed"]}
+          "status": {
+            "enum": ["running", "passed", "failed"]
+          }
         }
       }
     },
@@ -205,12 +241,12 @@
       "title": "批准 CrawlPlan（需人工确认与 mcp:approve scope）",
       "description": "批准一个已通过干跑校验的计划版本（status=validated），使其可被 crawl_site 冻结执行。高风险操作：必须由真实用户确认后调用，confirm 必须为 true。",
       "service": "control-api",
-      "contract_version": "1.0",
+      "contract_version": "1.1",
       "side_effects": "write",
       "idempotent": true,
       "async": false,
       "required_scopes": ["mcp:approve"],
-      "error_codes": ["invalid_request", "not_found", "forbidden", "conflict", "plan_not_editable", "plan_not_validated", "plan_validation_failed"],
+      "error_codes": ["invalid_request", "not_found", "forbidden", "conflict", "plan_not_validated", "plan_validation_failed"],
       "skill_ids": ["site-to-crawl-plan"],
       "input_schema": {
         "type": "object",
@@ -270,7 +306,9 @@
         "required": ["task_id", "status", "plan_id", "plan_version"],
         "properties": {
           "task_id": {"type": "string"},
-          "status": {"enum": ["draft", "awaiting_approval", "queued", "running", "paused", "completed", "failed", "cancelled"]},
+          "status": {
+            "enum": ["draft", "awaiting_approval", "queued", "running", "paused", "completed", "failed", "cancelled"]
+          },
           "plan_id": {"type": "string"},
           "plan_version": {"type": "integer"},
           "replayed": {"type": "boolean"}
@@ -293,7 +331,9 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["task_id"],
-        "properties": {"task_id": {"type": "string"}}
+        "properties": {
+          "task_id": {"type": "string"}
+        }
       },
       "output_schema": {
         "type": "object",
@@ -301,14 +341,23 @@
         "required": ["task_id", "status"],
         "properties": {
           "task_id": {"type": "string"},
-          "status": {"enum": ["draft", "awaiting_approval", "queued", "running", "paused", "completed", "failed", "cancelled"]},
-          "stop_reason": {"type": ["string", "null"]},
+          "status": {
+            "enum": ["draft", "awaiting_approval", "queued", "running", "paused", "completed", "failed", "cancelled"]
+          },
+          "stop_reason": {
+            "type": ["string", "null"]
+          },
           "plan": {"type": "object"},
           "budget": {"type": "object"},
           "stats": {"type": "object"},
           "queue": {"type": "object"},
-          "alerts": {"type": "array", "items": {"type": "object"}},
-          "ingestion": {"type": ["object", "null"]}
+          "alerts": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
+          "ingestion": {
+            "type": ["object", "null"]
+          }
         }
       }
     },
@@ -339,7 +388,10 @@
         "additionalProperties": false,
         "required": ["events", "next_seq"],
         "properties": {
-          "events": {"type": "array", "items": {"type": "object"}},
+          "events": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
           "next_seq": {"type": "integer"}
         }
       }
@@ -362,7 +414,9 @@
         "required": ["task_id"],
         "properties": {
           "task_id": {"type": "string"},
-          "state": {"enum": ["active", "removed", "redirected", "all"]},
+          "state": {
+            "enum": ["active", "removed", "redirected", "all"]
+          },
           "archetype_id": {"type": "string"},
           "limit": {"type": "integer", "minimum": 1, "maximum": 200},
           "cursor": {"type": "string"}
@@ -373,8 +427,13 @@
         "additionalProperties": false,
         "required": ["items"],
         "properties": {
-          "items": {"type": "array", "items": {"type": "object"}},
-          "next_cursor": {"type": ["string", "null"]}
+          "items": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
+          "next_cursor": {
+            "type": ["string", "null"]
+          }
         }
       }
     },
@@ -408,16 +467,37 @@
           "page_id": {"type": "string"},
           "task_id": {"type": "string"},
           "url": {"type": "string"},
-          "title": {"type": ["string", "null"]},
-          "state": {"enum": ["active", "removed", "redirected"]},
-          "http_status": {"type": ["integer", "null"]},
-          "archetype_id": {"type": ["string", "null"]},
-          "content_hash": {"type": ["string", "null"]},
-          "quality": {"type": ["object", "null"]},
-          "snapshot_id": {"type": ["string", "null"]},
-          "knowledge_document_id": {"type": ["string", "null"]},
-          "sync_state": {"type": ["string", "null"]},
-          "markdown_excerpt": {"type": ["string", "null"], "description": "tainted 数据，最多 max_chars"},
+          "title": {
+            "type": ["string", "null"]
+          },
+          "state": {
+            "enum": ["active", "removed", "redirected"]
+          },
+          "http_status": {
+            "type": ["integer", "null"]
+          },
+          "archetype_id": {
+            "type": ["string", "null"]
+          },
+          "content_hash": {
+            "type": ["string", "null"]
+          },
+          "quality": {
+            "type": ["object", "null"]
+          },
+          "snapshot_id": {
+            "type": ["string", "null"]
+          },
+          "knowledge_document_id": {
+            "type": ["string", "null"]
+          },
+          "sync_state": {
+            "type": ["string", "null"]
+          },
+          "markdown_excerpt": {
+            "type": ["string", "null"],
+            "description": "tainted 数据，最多 max_chars"
+          },
           "tainted": {"const": true}
         }
       }
@@ -440,7 +520,9 @@
         "required": ["task_id", "action"],
         "properties": {
           "task_id": {"type": "string"},
-          "action": {"enum": ["pause", "resume", "cancel"]},
+          "action": {
+            "enum": ["pause", "resume", "cancel"]
+          },
           "reason": {"type": "string"}
         }
       },
@@ -471,14 +553,19 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["task_id"],
-        "properties": {"task_id": {"type": "string"}}
+        "properties": {
+          "task_id": {"type": "string"}
+        }
       },
       "output_schema": {
         "type": "object",
         "additionalProperties": false,
         "required": ["items"],
         "properties": {
-          "items": {"type": "array", "items": {"type": "object"}}
+          "items": {
+            "type": "array",
+            "items": {"type": "object"}
+          }
         }
       }
     },
@@ -501,7 +588,9 @@
         "properties": {
           "task_id": {"type": "string"},
           "patch_id": {"type": "string"},
-          "decision": {"enum": ["apply", "reject"]},
+          "decision": {
+            "enum": ["apply", "reject"]
+          },
           "confirm": {"const": true},
           "note": {"type": "string"}
         }
@@ -513,8 +602,12 @@
         "properties": {
           "task_id": {"type": "string"},
           "patch_id": {"type": "string"},
-          "status": {"enum": ["applied", "rejected"]},
-          "new_plan_version": {"type": ["integer", "null"]}
+          "status": {
+            "enum": ["applied", "rejected"]
+          },
+          "new_plan_version": {
+            "type": ["integer", "null"]
+          }
         }
       }
     },
@@ -536,7 +629,9 @@
         "required": ["task_id", "mode"],
         "properties": {
           "task_id": {"type": "string"},
-          "mode": {"enum": ["changed_only", "full"]},
+          "mode": {
+            "enum": ["changed_only", "full"]
+          },
           "max_pages": {"type": "integer", "minimum": 1},
           "idempotency_key": {"type": "string"}
         }
@@ -548,7 +643,9 @@
         "properties": {
           "task_id": {"type": "string"},
           "refresh_of": {"type": "string"},
-          "status": {"enum": ["queued", "running"]}
+          "status": {
+            "enum": ["queued", "running"]
+          }
         }
       }
     },
@@ -581,8 +678,12 @@
         "properties": {
           "page_id": {"type": "string"},
           "changed": {"type": "boolean"},
-          "from_snapshot": {"type": ["string", "null"]},
-          "to_snapshot": {"type": ["string", "null"]},
+          "from_snapshot": {
+            "type": ["string", "null"]
+          },
+          "to_snapshot": {
+            "type": ["string", "null"]
+          },
           "summary": {"type": "object"}
         }
       }
@@ -612,8 +713,13 @@
         "additionalProperties": false,
         "required": ["items"],
         "properties": {
-          "items": {"type": "array", "items": {"type": "object"}},
-          "next_cursor": {"type": ["string", "null"]}
+          "items": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
+          "next_cursor": {
+            "type": ["string", "null"]
+          }
         }
       }
     },
@@ -647,7 +753,9 @@
         "required": ["knowledge_base_id", "status"],
         "properties": {
           "knowledge_base_id": {"type": "string"},
-          "status": {"enum": ["active", "creating", "failed"]}
+          "status": {
+            "enum": ["active", "creating", "failed"]
+          }
         }
       }
     },
@@ -663,13 +771,20 @@
       "required_scopes": ["kb:read"],
       "error_codes": ["forbidden", "invalid_request"],
       "skill_ids": ["knowledge-ingest-and-curate"],
-      "input_schema": {"type": "object", "additionalProperties": false, "properties": {}},
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
       "output_schema": {
         "type": "object",
         "additionalProperties": false,
         "required": ["items"],
         "properties": {
-          "items": {"type": "array", "items": {"type": "object"}}
+          "items": {
+            "type": "array",
+            "items": {"type": "object"}
+          }
         }
       }
     },
@@ -690,8 +805,14 @@
         "additionalProperties": false,
         "properties": {
           "task_id": {"type": "string"},
-          "document_ids": {"type": "array", "items": {"type": "string"}},
-          "doc_keys": {"type": "array", "items": {"type": "string"}},
+          "document_ids": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "doc_keys": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
           "knowledge_base_id": {"type": "string"}
         }
       },
@@ -701,7 +822,10 @@
         "required": ["summary"],
         "properties": {
           "summary": {"type": "object"},
-          "items": {"type": "array", "items": {"type": "object"}}
+          "items": {
+            "type": "array",
+            "items": {"type": "object"}
+          }
         }
       }
     },
@@ -723,7 +847,9 @@
         "required": ["knowledge_base_id"],
         "properties": {
           "knowledge_base_id": {"type": "string"},
-          "state": {"enum": ["active", "superseded", "deleted", "all"]},
+          "state": {
+            "enum": ["active", "superseded", "deleted", "all"]
+          },
           "source_url_prefix": {"type": "string"},
           "limit": {"type": "integer", "minimum": 1, "maximum": 200},
           "cursor": {"type": "string"}
@@ -734,8 +860,13 @@
         "additionalProperties": false,
         "required": ["items"],
         "properties": {
-          "items": {"type": "array", "items": {"type": "object"}},
-          "next_cursor": {"type": ["string", "null"]}
+          "items": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
+          "next_cursor": {
+            "type": ["string", "null"]
+          }
         }
       }
     },
@@ -768,11 +899,20 @@
         "properties": {
           "document_id": {"type": "string"},
           "knowledge_base_id": {"type": "string"},
-          "title": {"type": ["string", "null"]},
-          "source_url": {"type": ["string", "null"]},
+          "title": {
+            "type": ["string", "null"]
+          },
+          "source_url": {
+            "type": ["string", "null"]
+          },
           "revision": {"type": "integer"},
-          "state": {"enum": ["active", "superseded", "deleted"]},
-          "chunks": {"type": "array", "items": {"type": "object"}},
+          "state": {
+            "enum": ["active", "superseded", "deleted"]
+          },
+          "chunks": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
           "tainted": {"const": true}
         }
       }
@@ -829,14 +969,20 @@
           "knowledge_base_id": {"type": "string"},
           "query": {"type": "string", "minLength": 1, "maxLength": 2000},
           "top_k": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
-          "mode": {"enum": ["hybrid", "vector", "keyword"], "default": "hybrid"},
+          "mode": {
+            "enum": ["hybrid", "vector", "keyword"],
+            "default": "hybrid"
+          },
           "rerank": {"type": "boolean", "default": true},
           "filters": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
               "source_url_prefix": {"type": "string"},
-              "tags": {"type": "array", "items": {"type": "string"}}
+              "tags": {
+                "type": "array",
+                "items": {"type": "string"}
+              }
             }
           }
         }
@@ -856,7 +1002,9 @@
                 "document_id": {"type": "string"},
                 "score": {"type": "number"},
                 "text": {"type": "string"},
-                "contextual_prefix": {"type": ["string", "null"]},
+                "contextual_prefix": {
+                  "type": ["string", "null"]
+                },
                 "citation": {"type": "object"}
               }
             }
@@ -883,7 +1031,10 @@
         "properties": {
           "knowledge_base_id": {"type": "string"},
           "question": {"type": "string", "minLength": 1, "maxLength": 2000},
-          "thinking": {"enum": ["low", "medium", "high"], "default": "low"},
+          "thinking": {
+            "enum": ["low", "medium", "high"],
+            "default": "low"
+          },
           "top_k": {"type": "integer", "minimum": 1, "maximum": 20, "default": 8},
           "filters": {"type": "object"}
         }
@@ -893,10 +1044,19 @@
         "additionalProperties": false,
         "required": ["status"],
         "properties": {
-          "status": {"enum": ["completed", "queued"]},
-          "answer": {"type": ["string", "null"]},
-          "citations": {"type": "array", "items": {"type": "object"}},
-          "job_id": {"type": ["string", "null"]}
+          "status": {
+            "enum": ["completed", "queued"]
+          },
+          "answer": {
+            "type": ["string", "null"]
+          },
+          "citations": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
+          "job_id": {
+            "type": ["string", "null"]
+          }
         }
       }
     },
@@ -916,7 +1076,9 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["job_id"],
-        "properties": {"job_id": {"type": "string"}}
+        "properties": {
+          "job_id": {"type": "string"}
+        }
       },
       "output_schema": {
         "type": "object",
@@ -924,10 +1086,19 @@
         "required": ["job_id", "status"],
         "properties": {
           "job_id": {"type": "string"},
-          "status": {"enum": ["queued", "running", "completed", "failed"]},
-          "answer": {"type": ["string", "null"]},
-          "citations": {"type": "array", "items": {"type": "object"}},
-          "error": {"type": ["object", "null"]}
+          "status": {
+            "enum": ["queued", "running", "completed", "failed"]
+          },
+          "answer": {
+            "type": ["string", "null"]
+          },
+          "citations": {
+            "type": "array",
+            "items": {"type": "object"}
+          },
+          "error": {
+            "type": ["object", "null"]
+          }
         }
       }
     },
@@ -960,7 +1131,9 @@
         "required": ["job_id", "status"],
         "properties": {
           "job_id": {"type": "string"},
-          "status": {"enum": ["queued", "running"]}
+          "status": {
+            "enum": ["queued", "running"]
+          }
         }
       }
     },
@@ -980,7 +1153,9 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["job_id"],
-        "properties": {"job_id": {"type": "string"}}
+        "properties": {
+          "job_id": {"type": "string"}
+        }
       },
       "output_schema": {
         "type": "object",
@@ -988,9 +1163,15 @@
         "required": ["job_id", "status"],
         "properties": {
           "job_id": {"type": "string"},
-          "status": {"enum": ["queued", "running", "completed", "failed"]},
-          "result": {"type": ["object", "null"]},
-          "error": {"type": ["object", "null"]}
+          "status": {
+            "enum": ["queued", "running", "completed", "failed"]
+          },
+          "result": {
+            "type": ["object", "null"]
+          },
+          "error": {
+            "type": ["object", "null"]
+          }
         }
       }
     }

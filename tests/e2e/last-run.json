@@ -1,0 +1,71 @@
+{
+  "base_url": "http://127.0.0.1:8080",
+  "url": "http://mirror-docs.local:8081/docs/getting-started",
+  "results": [
+    {
+      "name": "tools/list 与 SKILL.md 一致",
+      "status": "PASS",
+      "detail": "tools/list=['analyze_site', 'approve_plan', 'dry_run_plan', 'edit_plan', 'get_analysis', 'get_plan'] SKILL=['analyze_site', 'approve_plan', 'dry_run_plan', 'edit_plan', 'get_analysis', 'get_plan']"
+    },
+    {
+      "name": "Guard 拒绝（link-local）",
+      "status": "PASS",
+      "detail": "error.data.code=url_blocked_private_address"
+    },
+    {
+      "name": "analyze_site 提交",
+      "status": "PASS",
+      "detail": "analysis_id=an_01MB8Y4RPXS193MYWWCMH89RPW"
+    },
+    {
+      "name": "get_analysis → ready",
+      "status": "PASS",
+      "detail": "plan_id=pl_01MB8Y587T03CYCF0AW98W20R8"
+    },
+    {
+      "name": "dry_run_plan 提交",
+      "status": "PASS",
+      "detail": "status=running"
+    },
+    {
+      "name": "get_plan → validated + dry_run passed",
+      "status": "PASS",
+      "detail": "version=1 checks={'schema': 'passed', 'scope_sanity': 'requires_human', 'regex_safety': 'passed', 'fetch_mode': 'passed', 'yield_threshold': 'passed', 'budget_consistency': 'passed', 'compliance': 'passed'}"
+    },
+    {
+      "name": "approve 确认门禁（缺 confirm / confirm=false 拒绝）",
+      "status": "PASS",
+      "detail": "missing confirm → error=True; confirm=false → error=True"
+    },
+    {
+      "name": "approve_plan(confirm:true)",
+      "status": "PASS",
+      "detail": "status=approved err=None"
+    },
+    {
+      "name": "edit_plan → 新版本 + requires_dry_run",
+      "status": "PASS",
+      "detail": "plan=pl_01MB8Y5D91G90X40Y53EEBPEWR version=2 requires_dry_run=True"
+    },
+    {
+      "name": "dry_run_plan 提交",
+      "status": "PASS",
+      "detail": "status=running"
+    },
+    {
+      "name": "get_plan → validated + dry_run passed",
+      "status": "PASS",
+      "detail": "version=2 checks={'schema': 'passed', 'scope_sanity': 'requires_human', 'regex_safety': 'passed', 'fetch_mode': 'passed', 'yield_threshold': 'passed', 'budget_consistency': 'passed', 'compliance': 'passed'}"
+    },
+    {
+      "name": "approve_plan(confirm:true)",
+      "status": "PASS",
+      "detail": "status=approved err=None"
+    },
+    {
+      "name": "过期 base_version → plan_version_conflict",
+      "status": "PASS",
+      "detail": "edit base_version=1（latest=2）→ error.data.code=plan_version_conflict"
+    }
+  ]
+}

@@ -180,12 +180,13 @@ func (s *Service) approveWithScope(ctx context.Context, tenantID, planID string,
 		return nil, errInternal("批准落库失败")
 	}
 
-	// 7) 事件 plan.approved（subject=analysis；channel=rest——MCP 面 P2）
+	// 7) 事件 plan.approved（subject=analysis；channel=调用面——REST=rest、
+	// MCP=mcp（T-P1-29 ctxChannel 注入；缺省 rest——REST 直调路径不变）
 	data := map[string]any{
 		"plan_id":     planID,
 		"version":     curVersion,
 		"approved_by": actor,
-		"channel":     "rest",
+		"channel":     channelOf(ctx),
 	}
 	raw, _ := json.Marshal(data)
 	if err := s.appendEditEvent(ctx, tenantID, analysisID, EventPlanApproved, raw); err != nil {
@@ -376,4 +377,55 @@ func scopeApproved(ctx context.Context) string {
 		return "ok"
 	}
 	return "denied"
+}
+
+// ── channel 注入（事件 channel 字段：REST=rest 缺省；MCP=mcp——T-P1-29）─
+
+var ctxChannel = struct{ Name string }{"decision_channel"}
+
+// WithChannel 返回注入事件 channel 的上下文（gateway MCP handler 调用
+// WithChannel(ctx, "mcp")；REST 路径不注入 → 缺省 rest）。
+func WithChannel(ctx context.Context, channel string) context.Context {
+	if channel == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, ctxChannel, channel)
+}
+
+// channelOf 取事件 channel（缺省 "rest"——契约 events plan_approved channel
+// 枚举 web|rest|mcp）。
+func channelOf(ctx context.Context) string {
+	if ch, _ := ctx.Value(ctxChannel).(string); ch != "" {
+		return ch
+	}
+	return "rest"
+}
+
+// ── MCP 审计（T-P1-29：mcp.<tool> 行；gateway mcp 包经接口调用）──────
+
+// MCPUauditInfo 是 mcp.<tool> 审计行输入（mcp 包组装，MCPAudit 落库）。
+type MCPUauditInfo struct {
+	TenantID    string
+	Actor       string
+	Action      string // mcp.<tool>
+	SubjectKind string // analysis|crawl_plan
+	SubjectID   string
+	Details     map[string]any
+	RequestID   string
+}
+
+// MCPAudit 写 audit_log（action=mcp.<tool>；subject_kind/subject_id 按
+// 工具；details 由调用方组装——mcp 包 AuditArgs 摘要）。失败返回 error
+// （mcp 包 warn 不阻塞响应）。
+func (s *Service) MCPAudit(ctx context.Context, info MCPUauditInfo) error {
+	det, _ := json.Marshal(info.Details)
+	if det == nil {
+		det = []byte("{}")
+	}
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO control.audit_log (id, tenant_id, actor, action, subject_kind, subject_id, details, request_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())`,
+		platform.NewID("au"), info.TenantID, info.Actor, info.Action,
+		info.SubjectKind, info.SubjectID, det, info.RequestID)
+	return err
 }

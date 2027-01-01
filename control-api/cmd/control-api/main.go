@@ -20,6 +20,7 @@ import (
 	"github.com/elianshi/CrawlerService/control-api/internal/analysis/dryrun"
 	"github.com/elianshi/CrawlerService/control-api/internal/analysis/validator"
 	"github.com/elianshi/CrawlerService/control-api/internal/gateway"
+	"github.com/elianshi/CrawlerService/control-api/internal/gateway/mcp"
 	"github.com/elianshi/CrawlerService/control-api/internal/guard"
 	"github.com/elianshi/CrawlerService/control-api/internal/llm"
 	"github.com/elianshi/CrawlerService/control-api/internal/objstore"
@@ -220,6 +221,13 @@ func serve(args []string) error {
 	// 400 plan_validation_failed，不留脏版本）。
 	analysisSvc.WithPlanValidator(sv)
 
+	// T-P1-29：MCP 端点（复用既有 service 实例；审计落库 = analysisSvc）。
+	mcpServer, mErr := mcp.NewServerDefault(analysisSvc, dryRunSvc, logger)
+	if mErr != nil {
+		return fmt.Errorf("mcp: %w", mErr)
+	}
+	mcpServer = mcpServer.WithAudit(analysisSvc)
+
 	router := gateway.NewRouter(gateway.Dependencies{
 		Logger:      logger,
 		Metrics:     metrics,
@@ -236,6 +244,8 @@ func serve(args []string) error {
 		// T-P1-27：批准/拒绝（同一 analysis.Service 实现）。
 		PlanApprovals: analysisSvc,
 		PlanRejecters: analysisSvc,
+		// T-P1-29：MCP /mcp/control（复用既有 service 实例；审计 = analysisSvc）。
+		MCP: mcpServer,
 	})
 	admin := gateway.NewAdminRouter(promRegistry)
 

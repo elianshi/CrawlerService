@@ -869,6 +869,10 @@ func sampleMetrics(resp *FetchResponse) json.RawMessage {
 	if resp.RateLimit.WaitedMs > 0 {
 		m["ratelimit_waited_ms"] = resp.RateLimit.WaitedMs
 	}
+	// markdown 字符数（dryrun 抽样产出评估输入：T-P1-23 yield_threshold 检查）。
+	if body := fetchBodyText(resp); body != nil {
+		m["markdown_chars"] = len([]rune(*body))
+	}
 	out, _ := json.Marshal(m)
 	return out
 }

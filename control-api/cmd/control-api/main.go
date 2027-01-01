@@ -161,6 +161,7 @@ func serve(args []string) error {
 	analysisSvc := analysis.NewService(pool, guardClient)
 
 	// T-P1-13：分析编排器（后台 runner；FOR UPDATE SKIP LOCKED 认领 + 侦察/抽样/预算）。
+	// T-P1-20：计划详情复用 analysisSvc（实现 gateway.PlanService）。
 	runtimeClient := analysis.NewRuntimeClient(analysis.RuntimeOptions{
 		BaseURL: env.CrawlRuntimeBaseURL,
 		Token:   env.CrawlRuntimeToken,
@@ -206,6 +207,7 @@ func serve(args []string) error {
 		Readiness:   checker,
 		RatePerMin:  env.RateLimitPerMin,
 		Analyses:    analysisSvc,
+		Plans:       analysisSvc,
 	})
 	admin := gateway.NewAdminRouter(promRegistry)
 

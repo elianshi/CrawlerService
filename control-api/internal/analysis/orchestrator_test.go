@@ -405,6 +405,10 @@ func (r *row6) Scan(dest ...any) error {
 			if b, ok := r.vals[i].(bool); ok {
 				*dst = b
 			}
+		case *int:
+			if n, ok := r.vals[i].(int); ok {
+				*dst = n
+			}
 		}
 	}
 	return nil

@@ -160,7 +160,7 @@ func serve(args []string) error {
 		BaseURL: env.CrawlRuntimeBaseURL,
 		Token:   env.CrawlRuntimeToken,
 	})
-	analysisSvc := analysis.NewService(pool, guardClient)
+	analysisSvc := analysis.NewService(pool, guardClient).WithEditLogger(logger)
 
 	// T-P1-13：分析编排器（后台 runner；FOR UPDATE SKIP LOCKED 认领 + 侦察/抽样/预算）。
 	// T-P1-20：计划详情复用 analysisSvc（实现 gateway.PlanService）。
@@ -216,6 +216,9 @@ func serve(args []string) error {
 		// T-P1-24：干跑失败自动修订 ≤2 轮（plan_repair；与 LLM 阶段同
 		// provider/registry/pricing——StructuredOK 同口径）。
 		WithRepair(provider, nil, env.LLMProvider != "mock", 0.1, env.LLMMaxTokens, env.LLMModelForTier)
+	// T-P1-26：白名单编辑重校验复用同一 SchemaValidator（编辑 failed →
+	// 400 plan_validation_failed，不留脏版本）。
+	analysisSvc.WithPlanValidator(sv)
 
 	router := gateway.NewRouter(gateway.Dependencies{
 		Logger:      logger,
@@ -227,6 +230,9 @@ func serve(args []string) error {
 		Analyses:    analysisSvc,
 		Plans:       analysisSvc,
 		PlanDryRuns: dryRunSvc,
+		// T-P1-26：白名单编辑 + 修订列表（同一 analysis.Service 实现）。
+		PlanEditor:    analysisSvc,
+		PlanRevisions: analysisSvc,
 	})
 	admin := gateway.NewAdminRouter(promRegistry)
 

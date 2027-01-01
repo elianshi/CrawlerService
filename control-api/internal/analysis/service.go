@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elianshi/CrawlerService/control-api/internal/analysis/validator"
 	"github.com/elianshi/CrawlerService/control-api/internal/guard"
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
 )
@@ -63,6 +65,12 @@ type Service struct {
 	pool    Querier
 	guard   *guard.Client
 	nowFunc func() time.Time
+	// events 事件存储（T-P1-26 编辑事件；WithEvents 注入；nil = 直写 task_events）。
+	events EventPlanner
+	// log 日志（nil 安全；WithEditLogger 注入）。
+	log *slog.Logger
+	// planSv 计划 schema 复检器（T-P1-26 编辑重校验；WithPlanValidator 注入）。
+	planSv *validator.SchemaValidator
 }
 
 // NewService 构造服务。

@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/elianshi/CrawlerService/control-api/internal/analysis"
+	"github.com/elianshi/CrawlerService/control-api/internal/analysis/dryrun"
+	"github.com/elianshi/CrawlerService/control-api/internal/analysis/validator"
 	"github.com/elianshi/CrawlerService/control-api/internal/gateway"
 	"github.com/elianshi/CrawlerService/control-api/internal/guard"
 	"github.com/elianshi/CrawlerService/control-api/internal/llm"
@@ -199,6 +201,19 @@ func serve(args []string) error {
 		logger.Info("analysis.runner.started")
 	}
 
+	// T-P1-23：干跑（校验 + 范围仿真 + 抽样质量；202 异步受理）。
+	// SchemaValidator 与 LLM 阶段同源（internal/llm embed schema）。
+	planSchemaRaw, serr := llm.SchemaForTask("plan_draft")
+	if serr != nil {
+		return fmt.Errorf("validator schema: %w", serr)
+	}
+	sv, verr := validator.NewSchemaValidator(planSchemaRaw)
+	if verr != nil {
+		return fmt.Errorf("validator schema: %w", verr)
+	}
+	dryRunSvc := dryrun.NewService(pool, runtimeClient, nil, guardClient, sv, logger).
+		WithPrices(llm.DefaultPricing())
+
 	router := gateway.NewRouter(gateway.Dependencies{
 		Logger:      logger,
 		Metrics:     metrics,
@@ -208,6 +223,7 @@ func serve(args []string) error {
 		RatePerMin:  env.RateLimitPerMin,
 		Analyses:    analysisSvc,
 		Plans:       analysisSvc,
+		PlanDryRuns: dryRunSvc,
 	})
 	admin := gateway.NewAdminRouter(promRegistry)
 

@@ -24,6 +24,7 @@ import (
 
 	"github.com/elianshi/CrawlerService/control-api/api"
 	"github.com/elianshi/CrawlerService/control-api/internal/analysis"
+	"github.com/elianshi/CrawlerService/control-api/internal/analysis/dryrun"
 )
 
 // PlanDetailResponse 是 GET /v1/plans/{plan_id} 响应体（契约 PlanDetailResponse）。
@@ -189,4 +190,43 @@ func toPlanDryRunSummary(d *analysis.PlanDryRunSummary) *PlanDryRunSummary {
 		})
 	}
 	return out
+}
+
+// ── POST /v1/plans/{plan_id}/dry-run（T-P1-23）────────────────────────
+
+// PlanDryRunService 是干跑受理用例层接口（analysis/dryrun.Service 实现）。
+type PlanDryRunService interface {
+	Accept(ctx analysisCtx, tenantID, planID string, baseVersion *int) (*DryRunAccept, *AnalysisAPIError)
+}
+
+// DryRunAccept 是干跑受理结果（契约 202 响应 {plan_id, version, status}）。
+type DryRunAccept = dryrun.AcceptRequest
+
+// handleDryRunPlan POST /v1/plans/{plan_id}/dry-run（202 异步受理）。
+func handleDryRunPlan(svc PlanDryRunService) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := chi.URLParam(r, "plan_id")
+		if id == "" {
+			WriteError(w, http.StatusBadRequest, ErrInvalidRequest("plan_id 非法", Detail{"field": "plan_id"}), RequestID(r.Context()))
+			return
+		}
+		var baseVersion *int
+		if r.Body != nil {
+			var body struct {
+				BaseVersion *int `json:"base_version"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil && strings.TrimSpace(r.Header.Get("Content-Type")) != "" {
+				WriteError(w, http.StatusBadRequest, ErrInvalidRequest("请求体非法", Detail{"reason": "json"}), RequestID(r.Context()))
+				return
+			}
+			baseVersion = body.BaseVersion
+		}
+		accept, apiErr := svc.Accept(r.Context(), TenantID(r.Context()), id, baseVersion)
+		if apiErr != nil {
+			ge := asGatewayError(apiErr)
+			WriteError(w, ge.Status, ge, RequestID(r.Context()))
+			return
+		}
+		WriteJSON(w, http.StatusAccepted, accept)
+	}
 }

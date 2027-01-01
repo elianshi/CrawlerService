@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elianshi/CrawlerService/control-api/internal/analysis"
+	"github.com/elianshi/CrawlerService/control-api/internal/analysis/dryrun"
 )
 
 // fakePlanSvc 是 PlanService 测试替身。
@@ -194,4 +196,125 @@ func TestHandleGetPlan_VersionQuery(t *testing.T) {
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	assert.Equal(t, "invalid_request", body["error"].(map[string]any)["code"])
+}
+
+// ── POST /v1/plans/{plan_id}/dry-run（T-P1-23）────────────────────────
+
+// fakeDryRunSvc 是 PlanDryRunService 测试替身。
+type fakeDryRunSvc struct {
+	out  *dryrun.AcceptRequest
+	err  *analysis.APIError
+	seen struct {
+		tenantID    string
+		planID      string
+		baseVersion *int
+	}
+}
+
+func (f *fakeDryRunSvc) Accept(_ context.Context, tenantID, planID string, baseVersion *int) (*dryrun.AcceptRequest, *analysis.APIError) {
+	f.seen.tenantID = tenantID
+	f.seen.planID = planID
+	f.seen.baseVersion = baseVersion
+	return f.out, f.err
+}
+
+func TestHandleDryRunPlan_OkKeys(t *testing.T) {
+	svc := &fakeDryRunSvc{out: &dryrun.AcceptRequest{PlanID: "pl_x", Version: 1, Status: "running"}}
+	deps := newTestDeps()
+	deps.PlanDryRuns = svc
+	r := NewRouter(deps)
+	req := httptest.NewRequest(http.MethodPost, "/v1/plans/pl_x/dry-run", nil)
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusAccepted, rec.Code)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	// 202 键集与契约一致
+	for _, k := range []string{"plan_id", "version", "status"} {
+		_, ok := body[k]
+		assert.True(t, ok, "响应缺键 %s", k)
+	}
+	assert.Equal(t, "pl_x", body["plan_id"])
+	assert.EqualValues(t, 1, body["version"])
+	assert.Equal(t, "running", body["status"])
+	// base_version 未传 → nil
+	assert.Nil(t, svc.seen.baseVersion)
+	assert.Equal(t, "pl_x", svc.seen.planID)
+	assert.Equal(t, "t_local", svc.seen.tenantID)
+}
+
+func TestHandleDryRunPlan_BaseVersionPassed(t *testing.T) {
+	svc := &fakeDryRunSvc{out: &dryrun.AcceptRequest{PlanID: "pl_x", Version: 2, Status: "running"}}
+	deps := newTestDeps()
+	deps.PlanDryRuns = svc
+	r := NewRouter(deps)
+	req := httptest.NewRequest(http.MethodPost, "/v1/plans/pl_x/dry-run",
+		strings.NewReader(`{"base_version":2}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusAccepted, rec.Code)
+	require.NotNil(t, svc.seen.baseVersion)
+	assert.Equal(t, 2, *svc.seen.baseVersion)
+}
+
+func TestHandleDryRunPlan_NotFoundEnvelope(t *testing.T) {
+	svc := &fakeDryRunSvc{err: analysis.NewError(404, "not_found", "plan_not_found",
+		analysis.Detail{"plan_id": "pl_missing"})}
+	deps := newTestDeps()
+	deps.PlanDryRuns = svc
+	r := NewRouter(deps)
+	req := httptest.NewRequest(http.MethodPost, "/v1/plans/pl_missing/dry-run", nil)
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	errObj, ok := body["error"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "not_found", errObj["code"])
+}
+
+func TestHandleDryRunPlan_Conflict(t *testing.T) {
+	svc := &fakeDryRunSvc{err: analysis.NewError(409, "plan_version_conflict", "版本冲突",
+		analysis.Detail{"plan_id": "pl_x", "expected": 3, "given": 2})}
+	deps := newTestDeps()
+	deps.PlanDryRuns = svc
+	r := NewRouter(deps)
+	req := httptest.NewRequest(http.MethodPost, "/v1/plans/pl_x/dry-run",
+		strings.NewReader(`{"base_version":2}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusConflict, rec.Code)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	errObj, ok := body["error"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "plan_version_conflict", errObj["code"])
+}
+
+func TestHandleDryRunPlan_AuthRequired(t *testing.T) {
+	deps := newTestDeps()
+	deps.PlanDryRuns = &fakeDryRunSvc{}
+	r := NewRouter(deps)
+	req := httptest.NewRequest(http.MethodPost, "/v1/plans/pl_x/dry-run", nil) // 无 token
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+func TestHandleDryRunPlan_NotImplemented(t *testing.T) {
+	deps := newTestDeps() // PlanDryRuns 为 nil
+	r := NewRouter(deps)
+	req := httptest.NewRequest(http.MethodPost, "/v1/plans/pl_x/dry-run", nil)
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusNotImplemented, rec.Code)
 }

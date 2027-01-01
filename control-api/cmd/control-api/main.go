@@ -233,6 +233,9 @@ func serve(args []string) error {
 		// T-P1-26：白名单编辑 + 修订列表（同一 analysis.Service 实现）。
 		PlanEditor:    analysisSvc,
 		PlanRevisions: analysisSvc,
+		// T-P1-27：批准/拒绝（同一 analysis.Service 实现）。
+		PlanApprovals: analysisSvc,
+		PlanRejecters: analysisSvc,
 	})
 	admin := gateway.NewAdminRouter(promRegistry)
 

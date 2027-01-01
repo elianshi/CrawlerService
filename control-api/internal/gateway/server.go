@@ -31,6 +31,8 @@ type Dependencies struct {
 	PlanDryRuns   PlanDryRunService  // T-P1-23；nil 时 /v1/plans/{id}/dry-run 返回 501
 	PlanEditor    PlanEditor         // T-P1-26；nil 时 PATCH /v1/plans/{id} 返回 501
 	PlanRevisions PlanRevisionLister // T-P1-26；nil 时 GET /v1/plans/{id}/revisions 返回 501
+	PlanApprovals PlanApprover       // T-P1-27；nil 时 POST /v1/plans/{id}/approve 返回 501
+	PlanRejecters PlanRejecter       // T-P1-27；nil 时 POST /v1/plans/{id}/reject 返回 501
 }
 
 // ReadinessChecker 聚合依赖就绪状态（/readyz）。
@@ -88,6 +90,16 @@ func NewRouter(deps Dependencies) *chi.Mux {
 				p.Get("/{plan_id}/revisions", handleListPlanRevisions(deps.PlanRevisions))
 			} else {
 				p.Get("/{plan_id}/revisions", notImplemented)
+			}
+			if deps.PlanApprovals != nil {
+				p.Post("/{plan_id}/approve", handleApprovePlan(deps.PlanApprovals))
+			} else {
+				p.Post("/{plan_id}/approve", notImplemented)
+			}
+			if deps.PlanRejecters != nil {
+				p.Post("/{plan_id}/reject", handleRejectPlan(deps.PlanRejecters))
+			} else {
+				p.Post("/{plan_id}/reject", notImplemented)
 			}
 		})
 	})

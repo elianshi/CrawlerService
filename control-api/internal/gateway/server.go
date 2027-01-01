@@ -20,15 +20,17 @@ import (
 
 // Dependencies 是 server 需要的组件（骨架阶段由 app 装配）。
 type Dependencies struct {
-	Logger      *slog.Logger
-	Metrics     *platform.Metrics
-	Keys        KeyStore
-	Idempotency IdempotencyStore
-	Readiness   ReadinessChecker
-	RatePerMin  int
-	Analyses    AnalysisService   // T-P1-12；nil 时 /v1/analyses 返回 501
-	Plans       PlanService       // T-P1-20；nil 时 /v1/plans/{id} 返回 501
-	PlanDryRuns PlanDryRunService // T-P1-23；nil 时 /v1/plans/{id}/dry-run 返回 501
+	Logger        *slog.Logger
+	Metrics       *platform.Metrics
+	Keys          KeyStore
+	Idempotency   IdempotencyStore
+	Readiness     ReadinessChecker
+	RatePerMin    int
+	Analyses      AnalysisService    // T-P1-12；nil 时 /v1/analyses 返回 501
+	Plans         PlanService        // T-P1-20；nil 时 /v1/plans/{id} 返回 501
+	PlanDryRuns   PlanDryRunService  // T-P1-23；nil 时 /v1/plans/{id}/dry-run 返回 501
+	PlanEditor    PlanEditor         // T-P1-26；nil 时 PATCH /v1/plans/{id} 返回 501
+	PlanRevisions PlanRevisionLister // T-P1-26；nil 时 GET /v1/plans/{id}/revisions 返回 501
 }
 
 // ReadinessChecker 聚合依赖就绪状态（/readyz）。
@@ -76,6 +78,16 @@ func NewRouter(deps Dependencies) *chi.Mux {
 				p.Post("/{plan_id}/dry-run", handleDryRunPlan(deps.PlanDryRuns))
 			} else {
 				p.Post("/{plan_id}/dry-run", notImplemented)
+			}
+			if deps.PlanEditor != nil {
+				p.Patch("/{plan_id}", handleEditPlan(deps.PlanEditor))
+			} else {
+				p.Patch("/{plan_id}", notImplemented)
+			}
+			if deps.PlanRevisions != nil {
+				p.Get("/{plan_id}/revisions", handleListPlanRevisions(deps.PlanRevisions))
+			} else {
+				p.Get("/{plan_id}/revisions", notImplemented)
 			}
 		})
 	})

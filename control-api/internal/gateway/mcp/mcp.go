@@ -228,6 +228,10 @@ type rpcResponse struct {
 	Error   *rpcError `json:"error,omitempty"`
 }
 
+// RPCResponse 是 rpcResponse 的导出别名（gateway 合同对拍测试等包外
+// 消费方使用；不复制结构体避免双份定义漂移）。
+type RPCResponse = rpcResponse
+
 // rpcError 是 JSON-RPC 2.0 错误对象。
 type rpcError struct {
 	Code    int    `json:"code"`

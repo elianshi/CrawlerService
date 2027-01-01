@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -235,4 +236,67 @@ func TestVersionGreater(t *testing.T) {
 	assert.False(t, versionGreater("1", "2"))
 	assert.False(t, versionGreater("1", "1"))
 	assert.True(t, versionGreater("10", "9"), "数值序而非字典序")
+}
+
+// ── ValidateExtra（T-P1-19：额外校验并入修复重试通道）────────────────
+
+func TestStructured_ValidateExtraRetries(t *testing.T) {
+	schema, err := SchemaForTask(TaskSiteProfile)
+	require.NoError(t, err)
+	// ValidateExtra 始终失败 → 3 次调用后耗尽。
+	provider := NewMockProvider(nil)
+	var extraErrs []string
+	res, err := Structured(context.Background(), StructuredRequest{
+		TaskKind: TaskSiteProfile,
+		Schema:   schema,
+		Provider: provider,
+		ValidateExtra: func(v any) error {
+			extraErrs = append(extraErrs, "extra 校验失败")
+			return errors.New("引用 ev_missing 不在 evidence 中")
+		},
+	})
+	require.NoError(t, err)
+	assert.Len(t, extraErrs, 3, "ValidateExtra 失败应走 3 次重试")
+	assert.Equal(t, 3, res.Attempts)
+	assert.Contains(t, res.SchemaErr, "引用 ev_missing", "耗尽后 SchemaErr 为额外校验错误")
+	assert.Equal(t, 3, provider.Calls())
+}
+
+func TestStructured_ValidateExtraPasses(t *testing.T) {
+	schema, err := SchemaForTask(TaskPlanDraft)
+	require.NoError(t, err)
+	provider := NewMockProvider(nil)
+	res, err := Structured(context.Background(), StructuredRequest{
+		TaskKind:      TaskPlanDraft,
+		Schema:        schema,
+		Provider:      provider,
+		ValidateExtra: func(v any) error { return nil },
+	})
+	require.NoError(t, err)
+	assert.Empty(t, res.SchemaErr)
+	assert.Equal(t, 1, res.Attempts)
+}
+
+// ValidateExtra 的错误进入 RepairPrompt 回调的 schemaErr 参数。
+func TestStructured_ValidateExtraInRepairCallback(t *testing.T) {
+	schema, err := SchemaForTask(TaskSiteProfile)
+	require.NoError(t, err)
+	provider := NewMockProvider(nil)
+	provider.InvalidSchemaCalls = 1 // 第一次 Schema 非法，之后合法
+	var sawExtra bool
+	res, err := Structured(context.Background(), StructuredRequest{
+		TaskKind: TaskSiteProfile,
+		Schema:   schema,
+		Provider: provider,
+		RepairPrompt: func(prior, schemaErr string) string {
+			if strings.Contains(schemaErr, "引用 ev_missing") {
+				sawExtra = true
+			}
+			return prior + "\nrepair"
+		},
+		ValidateExtra: func(v any) error { return errors.New("引用 ev_missing 不在 evidence 中") },
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 3, res.Attempts, "Schema 非法 1 次 + 额外校验失败 2 次 = 3 次后耗尽")
+	assert.True(t, sawExtra, "额外校验错误应出现在修复重试 prompt 中")
 }

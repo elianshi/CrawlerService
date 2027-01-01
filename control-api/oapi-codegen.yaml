@@ -1,0 +1,13 @@
+# oapi-codegen 生成配置（T-P1-03/136；ADR-010 生成类型唯一来源）。
+# 输入：contracts/openapi/control-api.yaml（openapi 3.1；$ref 外部 crawl-plan/site-profile schema）。
+# 产物：control-api/api/（入库；CI contracts-drift 用 gen-contracts + git diff --exit-code 校验无漂移）。
+# 运行：make gen-contracts（control-api 目录内）或 oapi-codegen --config oapi-codegen.yaml
+# 约定：只生成模型类型（chi handler 手写，不生成 ServerInterface 桩——避免双份路由漂移）。
+# version 2.x schema：
+version: "2"
+generate:
+  models: true
+output:
+  api/
+packages:
+  models: github.com/elianshi/CrawlerService/control-api/api

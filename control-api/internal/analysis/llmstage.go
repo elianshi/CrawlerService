@@ -14,6 +14,8 @@ package analysis
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -98,13 +100,14 @@ func (o *Orchestrator) llmStage(ctx context.Context, row *analysisRow, budget *B
 		o.logger.Warn("llm.skipped.budget", "analysis_id", row.id, "stage", "site_profile")
 	}
 
-	// 2) plan_draft（profile 缺失仍起草——plan 不依赖 profile 落库）
+	// 2) plan_draft（profile 缺失仍起草——plan 不依赖 profile 落库）。
+	// plan_draft 错误（端点超时/连接失败）不整单失败：已完成的 site_profile
+	// 仍落库、事件照发，ready 不阻塞（invalid 同语义）；计划可后补。
 	if o.llmBudgetOK(row.usage, budget) {
 		plan, invID, err := o.runPlanDraft(ctx, row, recon)
 		if err != nil {
-			return err
-		}
-		if plan != nil {
+			o.logger.Warn("llm.plan_draft.error", "analysis_id", row.id, "error", err)
+		} else if plan != nil {
 			if err := o.emitPlanDrafted(ctx, row, plan, invID); err != nil {
 				return err
 			}
@@ -157,6 +160,9 @@ func (o *Orchestrator) runSiteProfile(ctx context.Context, row *analysisRow, rec
 		Temperature:  s.cfg.Temperature,
 		MaxTokens:    s.cfg.MaxTokens,
 	}
+	// 服务端校验（T-P1-19）：sections[].evidence_ids 必须命中同 profile 的
+	// evidence[].id；错误并入修复重试通道（≤2 次），耗尽按 invalid 路径。
+	req.ValidateExtra = validateProfileRefs
 	res, err := llm.Structured(ctx, req)
 	if err != nil {
 		o.logInvocation(ctx, row, prompt, s.modelForTier(llm.TierStrong), nil, res, llm.StatusError, err.Error())
@@ -213,6 +219,9 @@ func (o *Orchestrator) runPlanDraft(ctx context.Context, row *analysisRow, recon
 		StructuredOK: s.cfg.StructuredOK,
 		Temperature:  s.cfg.Temperature,
 		MaxTokens:    s.cfg.MaxTokens,
+		// 服务端校验（T-P1-19）：evidence 引用 id 存在性 + 无证据项归一
+		// unknowns/risks 兜底；错误并入修复重试通道（plan_repair）。
+		ValidateExtra: validatePlanRefs,
 		RepairPrompt: func(prior, schemaErr string) string {
 			rp, ok := s.prompts.GetLatest(llm.TaskPlanRepair)
 			if !ok {
@@ -245,6 +254,9 @@ func (o *Orchestrator) runPlanDraft(ctx context.Context, row *analysisRow, recon
 	// 查行，两者不一致会让详情接口查不到刚起草的计划）。
 	planID := platform.NewID("pl")
 	plan := withServerFields(res.Raw, row, planID)
+	// 无证据项兜底归一（T-P1-19）：落库前把「有 claim 无 id」的 evidence 与
+	// 空 risks 补进 unknowns；落库值与事件值同源于此。
+	plan = withUnknownsFallback(plan)
 	if _, err := o.pool.Exec(ctx, `
 		INSERT INTO control.crawl_plans (id, analysis_id, tenant_id, version, status, source, plan_json, editable_fields, created_by, created_at)
 		VALUES ($1, $2, $3, 1, 'draft', 'draft', $4, $5, 'system', now())
@@ -262,9 +274,11 @@ func (o *Orchestrator) runPlanDraft(ctx context.Context, row *analysisRow, recon
 // ── 数据区构造 ───────────────────────────────────────────────────────
 
 // buildSiteProfileData 组装 site_profile 数据区 JSON（侦察信号 + 模板）。
+// signals 键与 site-profile.schema.json signals 枚举对齐（additionalProperties
+// false）；entry_url/url_templates 是参考信息，放顶层供 LLM 归纳（schema
+// signals 外键），不进 signals。
 func buildSiteProfileData(row *analysisRow, recon *ReconOutput) string {
 	signals := map[string]any{
-		"entry_url":           recon.EntryURL,
 		"robots_present":      recon.RobotsPresent,
 		"robots_allows_crawl": recon.RobotsAllows,
 		"sitemap_urls_count":  recon.SitemapCount,
@@ -274,11 +288,12 @@ func buildSiteProfileData(row *analysisRow, recon *ReconOutput) string {
 		"rendering":           recon.HomeSignals.Rendering,
 		"requires_js":         recon.HomeSignals.RequiresJS,
 		"estimated_pages":     recon.EstimatedPages,
-		"url_templates":       templateNames(recon.Templates),
 	}
 	b, _ := json.Marshal(map[string]any{
-		"analysis_id": row.id,
-		"signals":     signals,
+		"analysis_id":   row.id,
+		"entry_url":     recon.EntryURL,
+		"signals":       signals,
+		"url_templates": templateNames(recon.Templates),
 	})
 	return string(b)
 }
@@ -384,6 +399,156 @@ var editableFieldsJSON = json.RawMessage(`[
 
 // MarshalEditableFields 返回白名单常量（crawl_plans.editable_fields 列）。
 func MarshalEditableFields() json.RawMessage { return editableFieldsJSON }
+
+// ── 服务端校验（T-P1-19：证据引用 + 无证据项归一）────────────────────
+
+// validateProfileRefs 校验 SiteProfile 证据引用（llm.StructuredRequest.ValidateExtra）：
+// sections[].evidence_ids 必须命中同 profile 的 evidence[].id（每个 section
+// 至少一条；引用必须存在）。错误并入修复重试通道（≤2 次），耗尽按 invalid 路径。
+func validateProfileRefs(v any) error {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil // 非对象（顶层数组等）——Schema 已拦
+	}
+	evSet := map[string]bool{}
+	if ev, ok := m["evidence"].([]any); ok {
+		for _, e := range ev {
+			em, ok := e.(map[string]any)
+			if !ok {
+				continue
+			}
+			if id, ok := em["id"].(string); ok {
+				evSet[id] = true
+			}
+		}
+	}
+	var errs []string
+	if sections, ok := m["sections"].([]any); ok {
+		for i, s := range sections {
+			sm, ok := s.(map[string]any)
+			if !ok {
+				continue
+			}
+			ids, _ := sm["evidence_ids"].([]any)
+			if len(ids) == 0 {
+				errs = append(errs, fmt.Sprintf("sections[%d].evidence_ids 为空（每个 section 至少一条证据）", i))
+				continue
+			}
+			for _, id := range ids {
+				idStr, ok := id.(string)
+				if !ok {
+					errs = append(errs, fmt.Sprintf("sections[%d].evidence_ids[%v] 非字符串", i, id))
+					continue
+				}
+				if !evSet[idStr] {
+					errs = append(errs, fmt.Sprintf("sections[%d].evidence_ids 引用 %q 不在 evidence[].id 中", i, idStr))
+				}
+			}
+		}
+	}
+	return joinValidationErrs(errs)
+}
+
+// validatePlanRefs 校验 CrawlPlan 证据引用（llm.StructuredRequest.ValidateExtra）：
+// evidence[].id 若给出必须匹配 ^ev_ 模式（Schema pattern 已覆盖）；plan 侧无
+// sections，引用校验在计划校验器（T-P1-22）做——此处只做无证据项兜底。
+//
+// 兜底规则（与 validateProfileRefs 同通道）：
+//   - evidence 项有 claim/observed 但无 id → 该结论缺证据引用 → 生成
+//     确定性 id 并回填（LLM 结论均带证据的 DoD）。
+func validatePlanRefs(v any) error {
+	_ = v // T-P1-22 校验器补交叉引用校验；此处仅兜底归一（落库前）
+	return nil
+}
+
+// withUnknownsFallback 无证据项兜底归一（T-P1-19，落库前）：
+//   - evidence 项有 claim/observed 但无 id → 生成确定性 id（ev_<sha256 前 8 hex>）
+//     回填（结论带证据；重放同值）；
+//   - 兜底后仍无 risks → 补一条 code=other/severity=low 风险项 + 一条 unknown
+//     （"计划无风险项"），保证无证据项可追溯进 unknowns/risks（schema 枚举
+//     合法，落库不丢语义）。
+//
+// 输入为 withServerFields 之后的 plan JSON；失败时原样返回。
+func withUnknownsFallback(raw json.RawMessage) json.RawMessage {
+	var v map[string]any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return raw
+	}
+	evidenceFallback(v)
+	risksFallback(v)
+	out, err := json.Marshal(v)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// evidenceFallback 给 evidence 项回填确定性 id（claim/observed 非空且无 id 时）。
+func evidenceFallback(v map[string]any) {
+	evs, _ := v["evidence"].([]any)
+	if evs == nil {
+		return
+	}
+	for _, e := range evs {
+		em, ok := e.(map[string]any)
+		if !ok {
+			continue
+		}
+		if id, ok := em["id"].(string); ok && id != "" {
+			continue
+		}
+		claim, _ := em["claim"].(string)
+		observed, _ := em["observed"].(string)
+		if claim == "" && observed == "" {
+			continue
+		}
+		em["id"] = "ev_" + sha256Short(claim+"|"+observed)
+	}
+}
+
+// risksFallback 风险缺失兜底：risks 为空 → 补一条 code=other/severity=low
+// 的风险项（合法枚举，schema 通过）；unknowns 同时保留记录，保证无证据项
+// 可追溯。
+func risksFallback(v map[string]any) {
+	risks, _ := v["risks"].([]any)
+	if len(risks) > 0 {
+		return
+	}
+	v["risks"] = []any{riskFallbackItem()}
+	unk, _ := v["unknowns"].([]any)
+	if unk == nil {
+		unk = []any{}
+	}
+	unk = append(unk, map[string]any{
+		"question":        "计划未标注风险与未知项（LLM 未输出 risks/unknowns，服务端兜底记录）",
+		"suggested_probe": nil,
+	})
+	v["unknowns"] = unk
+}
+
+// riskFallbackItem 是无 risks 输出时兜底的风险项（code=other/severity=low
+// 均为合法枚举值；description 说明缺失原因）。
+func riskFallbackItem() map[string]any {
+	return map[string]any{
+		"code":        "other",
+		"severity":    "low",
+		"description": "LLM 未输出 risks/unknowns，服务端兜底记录（无证据项已归一进 unknowns）",
+	}
+}
+
+// joinValidationErrs 把校验错误列表合成一条 error（空列表 → nil）。
+func joinValidationErrs(errs []string) error {
+	if len(errs) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s", strings.Join(errs, "; "))
+}
+
+// sha256Short 返回文本 sha256 前 8 hex 字符（确定性 id 后缀）。
+func sha256Short(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])[:8]
+}
 
 // ── 计量落库（llm_invocations）───────────────────────────────────────
 

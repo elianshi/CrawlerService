@@ -19,6 +19,9 @@ type MockProvider struct {
 	InvalidSchemaCalls int
 	calls              int
 
+	// EndpointErr 按 task_kind 回放调用错误（端点超时/连接失败模拟）。
+	EndpointErr map[string]error
+
 	fixtures map[string]string // task_kind → 输出 JSON（默认 fixture 兜底）
 }
 
@@ -41,6 +44,9 @@ func (m *MockProvider) Chat(_ context.Context, req ChatRequest) (*ChatResponse, 
 	n := m.calls
 	m.mu.Unlock()
 
+	if err := m.EndpointErr[req.TaskKind]; err != nil {
+		return nil, err
+	}
 	if n <= m.InvalidSchemaCalls {
 		return &ChatResponse{
 			Content:      `{"broken": true}`,

@@ -61,21 +61,21 @@ type PlanRevisionSummary struct {
 // PlanDetail 是 GET /v1/plans/{plan_id} 的用例层输出（字段与契约
 // PlanDetailResponse 一一对应；Status/Source 为强类型字符串）。
 type PlanDetail struct {
-	PlanID         string          `json:"plan_id"`
-	AnalysisID     string          `json:"analysis_id"`
-	Version        int             `json:"version"`
-	Status         string          `json:"status"`
-	Source         string          `json:"source"`
-	Supersedes     *int            `json:"supersedes"`
-	CreatedBy      string          `json:"created_by"`
-	ApprovedBy     *string         `json:"approved_by"`
-	ApprovedAt     *time.Time      `json:"approved_at"`
-	FrozenAt       *time.Time      `json:"frozen_at"`
-	CreatedAt      time.Time       `json:"created_at"`
-	Plan           json.RawMessage `json:"plan"`
-	DryRun         *PlanDryRunSummary
-	EditableFields json.RawMessage `json:"editable_fields"`
-	Revisions      []PlanRevisionSummary
+	PlanID         string                `json:"plan_id"`
+	AnalysisID     string                `json:"analysis_id"`
+	Version        int                   `json:"version"`
+	Status         string                `json:"status"`
+	Source         string                `json:"source"`
+	Supersedes     *int                  `json:"supersedes"`
+	CreatedBy      string                `json:"created_by"`
+	ApprovedBy     *string               `json:"approved_by"`
+	ApprovedAt     *time.Time            `json:"approved_at"`
+	FrozenAt       *time.Time            `json:"frozen_at"`
+	CreatedAt      time.Time             `json:"created_at"`
+	Plan           json.RawMessage       `json:"plan"`
+	DryRun         *PlanDryRunSummary    `json:"dry_run"`
+	EditableFields json.RawMessage       `json:"editable_fields"`
+	Revisions      []PlanRevisionSummary `json:"revisions"`
 }
 
 // GetPlan 处理 GET /v1/plans/{plan_id}（租户隔离；version 为 nil 时取最大版本）。

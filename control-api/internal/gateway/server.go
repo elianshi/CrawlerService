@@ -15,6 +15,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/elianshi/CrawlerService/control-api/internal/gateway/mcp"
 	"github.com/elianshi/CrawlerService/control-api/internal/platform"
 )
 
@@ -33,6 +34,7 @@ type Dependencies struct {
 	PlanRevisions PlanRevisionLister // T-P1-26；nil 时 GET /v1/plans/{id}/revisions 返回 501
 	PlanApprovals PlanApprover       // T-P1-27；nil 时 POST /v1/plans/{id}/approve 返回 501
 	PlanRejecters PlanRejecter       // T-P1-27；nil 时 POST /v1/plans/{id}/reject 返回 501
+	MCP           *mcp.Server        // T-P1-29；nil 时 /mcp/control 返回 501
 }
 
 // ReadinessChecker 聚合依赖就绪状态（/readyz）。
@@ -103,7 +105,24 @@ func NewRouter(deps Dependencies) *chi.Mux {
 			}
 		})
 	})
-	// /mcp/control（T-P1-29）
+	// /mcp/control（T-P1-29）：MCP Streamable HTTP；鉴权同 /v1（Auth 后挂）。
+	// handler 内注入 principal/tenant/request_id（mcp.WithPrincipal/
+	// WithTenantRequest），scope 门禁在 mcp 工具层。
+	r.Route("/mcp", func(m chi.Router) {
+		m.Use(AuthMiddleware(deps.Keys))
+		if deps.MCP != nil {
+			m.Post("/control", func(w http.ResponseWriter, req *http.Request) {
+				ctx := req.Context()
+				if p := PrincipalFrom(ctx); p != nil {
+					ctx = mcp.WithPrincipal(ctx, p.TenantID, p.KeyID, p.Scopes)
+					ctx = mcp.WithTenantRequest(ctx, p.TenantID, RequestID(ctx))
+				}
+				deps.MCP.ServeHTTP(w, req.WithContext(ctx))
+			})
+		} else {
+			m.Post("/control", notImplemented)
+		}
+	})
 	return r
 }
 

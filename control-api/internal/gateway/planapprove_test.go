@@ -5,13 +5,18 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/elianshi/CrawlerService/control-api/internal/analysis"
+	"github.com/elianshi/CrawlerService/control-api/internal/analysis/dryrun"
+	"github.com/elianshi/CrawlerService/control-api/internal/gateway/mcp"
 	"github.com/elianshi/CrawlerService/control-api/internal/store"
 )
 
@@ -354,4 +359,142 @@ func TestHandleRejectPlan_NotImplemented(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusNotImplemented, rec.Code)
+}
+
+// ── POST /mcp/control（T-P1-29：MCP 端点路由）────────────────────────
+
+// mcpTestServer 构造带 MCP 的测试依赖（analysis + dryrun 服务；
+// fakePool 同 analysis 包测试夹具——经 gateway 测试包重声明最小集）。
+func mcpTestServer(t *testing.T) Dependencies {
+	t.Helper()
+	deps := newTestDeps()
+	analysisSvc := analysis.NewService(&mcpGatewayPool{}, nil)
+	dryRunSvc := dryrun.NewService(&mcpGatewayPool{}, nil, nil, nil, nil, discardLogger())
+	srv, err := mcp.NewServerDefault(analysisSvc, dryRunSvc, discardLogger())
+	require.NoError(t, err)
+	deps.MCP = srv
+	return deps
+}
+
+// mcpGatewayPool 是 gateway 测试用 analysis.Querier 替身
+// （exec 空记录 + QueryRow 恒 ErrNoRows——MCP 测试不查库内结果，
+// 工具错误码经 fake 行序列覆盖；此处仅走通路由/编解码/门禁）。
+type mcpGatewayPool struct{}
+
+func (mcpGatewayPool) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, nil
+}
+func (mcpGatewayPool) QueryRow(context.Context, string, ...any) pgx.Row {
+	return &mcpGatewayErrRow{}
+}
+func (mcpGatewayPool) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, nil
+}
+
+type mcpGatewayErrRow struct{}
+
+func (*mcpGatewayErrRow) Scan(...any) error { return pgx.ErrNoRows }
+
+func mcpBody(method string, params string) string {
+	return `{"jsonrpc":"2.0","id":1,"method":` + strconv.Quote(method) + `,"params":` + params + `}`
+}
+
+func TestHandleMCP_AuthRequired(t *testing.T) {
+	r := NewRouter(mcpTestServer(t))
+	req := httptest.NewRequest(http.MethodPost, "/mcp/control",
+		strings.NewReader(mcpBody("initialize", `{}`)))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+func TestHandleMCP_NotImplemented(t *testing.T) {
+	deps := newTestDeps() // MCP nil
+	r := NewRouter(deps)
+	req := httptest.NewRequest(http.MethodPost, "/mcp/control",
+		strings.NewReader(mcpBody("initialize", `{}`)))
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusNotImplemented, rec.Code)
+}
+
+func TestHandleMCP_InitializeAndToolsList(t *testing.T) {
+	r := NewRouter(mcpTestServer(t))
+
+	// initialize：200 键集
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/mcp/control",
+		strings.NewReader(mcpBody("initialize", `{}`)))
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	r.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var resp struct {
+		Result map[string]any `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	for _, k := range []string{"protocolVersion", "serverInfo", "capabilities"} {
+		assert.Contains(t, resp.Result, k)
+	}
+
+	// tools/list：恰好 6 个
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/mcp/control",
+		strings.NewReader(mcpBody("tools/list", `{}`)))
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var resp2 struct {
+		Result struct {
+			Tools []map[string]any `json:"tools"`
+		} `json:"result"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp2))
+	assert.Len(t, resp2.Result.Tools, 6)
+}
+
+func TestHandleMCP_ToolsCall_ScopeDenied(t *testing.T) {
+	// key_2 无 mcp:approve → 403 forbidden（信封 code 同 REST RequireScope）。
+	ks := store.NewMemoryKeyStore()
+	ks.Seed("key_2", "t_local", "tok_noscope", []string{"analysis:read", "analysis:write"})
+	deps := mcpTestServer(t)
+	deps.Keys = ks
+	r := NewRouter(deps)
+	body := mcpBody("tools/call", `{"name":"approve_plan","arguments":{"plan_id":"pl_x","base_version":2,"confirm":true}}`)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/mcp/control", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer tok_noscope")
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code) // JSON-RPC 恒 200
+	var resp struct {
+		Error *struct {
+			Code int            `json:"code"`
+			Data map[string]any `json:"data"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	require.NotNil(t, resp.Error)
+	assert.Equal(t, -32600, resp.Error.Code)
+}
+
+func TestHandleMCP_ToolsCall_PlanNotFound(t *testing.T) {
+	r := NewRouter(mcpTestServer(t))
+	body := mcpBody("tools/call", `{"name":"get_plan","arguments":{"plan_id":"pl_missing"}}`)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/mcp/control", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer tok_abc")
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var resp struct {
+		Error *struct {
+			Code int            `json:"code"`
+			Data map[string]any `json:"data"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	require.NotNil(t, resp.Error)
+	assert.Equal(t, "not_found", resp.Error.Data["code"])
 }

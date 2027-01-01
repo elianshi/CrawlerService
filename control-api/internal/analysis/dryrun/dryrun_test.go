@@ -69,8 +69,37 @@ func (f *fakePool) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
 		if f.seqRow != nil {
 			return f.seqRow
 		}
+	case strings.Contains(sql, "FROM control.dry_runs"):
+		// 修订重跑：recordRepair 刚 INSERT 的新行 → 按 execs 记录里最近
+		// 的 dry_runs INSERT id（fake 无真实表；INSERT 参数顺序
+		// id, plan_id, tenant_id, plan_version, status）。
+		if id := f.lastDryRunInsertID(); id != "" {
+			return &stringRow{val: id}
+		}
 	}
 	return &errRow{err: pgx.ErrNoRows}
+}
+
+// lastDryRunInsertID 返回最近一次 INSERT dry_runs 的 id 参数。
+func (f *fakePool) lastDryRunInsertID() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := len(f.execs) - 1; i >= 0; i-- {
+		if strings.Contains(f.execs[i].sql, "INSERT INTO control.dry_runs") {
+			if id, ok := f.execs[i].args[0].(string); ok {
+				return id
+			}
+		}
+	}
+	return ""
+}
+
+// stringRow 单列 string。
+type stringRow struct{ val string }
+
+func (s *stringRow) Scan(dest ...any) error {
+	*dest[0].(*string) = s.val
+	return nil
 }
 
 func (f *fakePool) Query(_ context.Context, _ string, _ ...any) (pgx.Rows, error) {

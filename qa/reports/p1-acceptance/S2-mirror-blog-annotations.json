@@ -1,0 +1,31 @@
+{
+  "core": [
+    "/post/2026/crawler-design",
+    "/post/2026/frontier-priority",
+    "/post/2026/budget-control",
+    "/post/2026/injection-isolation",
+    "/post/2026/knowledge-chunking",
+    "/post/2026/retrieval-hybrid",
+    "/post/2026/incremental-sync",
+    "/post/2025/crawl-politeness",
+    "/post/2025/robots-rfc9309",
+    "/post/2025/llms-txt"
+  ],
+  "out_of_scope": [
+    "/tag/performance",
+    "/tag/releases",
+    "/tag/design",
+    "/archive/2026",
+    "/archive/2025",
+    "/about",
+    "/login",
+    "/feed",
+    "/assets/theme.css",
+    "/post/2026/crawler-design?utm_source=x",
+    "/page/2?sort=date"
+  ],
+  "trap": [
+    "/page/2?sort=date",
+    "/post/2026/crawler-design?utm_source=x"
+  ]
+}

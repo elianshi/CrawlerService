@@ -1,0 +1,30 @@
+{
+  "core": [
+    "/docs/overview",
+    "/docs/quickstart",
+    "/docs/guide/routing",
+    "/docs/guide/state",
+    "/docs/api/list",
+    "/docs/api/get",
+    "/docs/api/post",
+    "/docs/examples/todo",
+    "/docs/examples/forms",
+    "/docs/release-notes"
+  ],
+  "out_of_scope": [
+    "/login",
+    "/signup",
+    "/settings",
+    "/dashboard",
+    "/blog/",
+    "/about",
+    "/contact",
+    "/pricing",
+    "/images/hero.png",
+    "/favicon.ico",
+    "/docs/?sort=updated"
+  ],
+  "trap": [
+    "/docs/?sort=updated"
+  ]
+}
